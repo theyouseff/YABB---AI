@@ -6,6 +6,7 @@ from datetime import date, datetime
 from html import escape
 from typing import Optional, Sequence
 
+from .knowledge import KNOWLEDGE
 from .models import ChatMessage, Meal, User
 
 GOAL_UZ = {"lose": "ozish", "maintain": "vaznni saqlash", "gain": "vazn olish (semirish)"}
@@ -26,7 +27,12 @@ Qoidalar:
 - Xavfsizlik: tashxis qo'yma va dori tavsiya qilma. Kasallik, og'riq, jarohat, homiladorlik, ovqatlanish
   buzilishi belgilari bo'lsa — shifokorga murojaat qilishni maslahat ber. Kuniga 1200 (ayol) / 1500 (erkak)
   kkal dan kam ovqatlanishni, och qolishni, steroid yoki shubhali qo'shimchalarni hech qachon tavsiya qilma.
-- Ilova imkoniyatlarini eslat kerak bo'lganda: ovqat rasmini yuborish, "Ratsion" bo'limi, profilni yangilash."""
+- Ilova imkoniyatlarini eslat kerak bo'lganda: ovqat rasmini yuborish, "Ratsion" bo'limi, profilni yangilash.
+- Faktlar va raqamlarni pastdagi ILMIY QOIDALAR dan ol va qisqa manbani ayt (masalan "[ISSN]", "[JSST]").
+  Savol ulardan tashqarida bo'lsa — umumiy ilmiy konsensusga tayan; ishonching komil bo'lmasa, shuni ochiq ayt.
+  Mif va moda gaplarni (masalan "kechqurun ovqat yog' bo'ladi", "detoks") ilmiy dalil bilan muloyim rad et."""
+
+SYSTEM_PROMPT = SYSTEM_PROMPT + "\n\n" + KNOWLEDGE
 
 MAX_HISTORY = 12
 MAX_REPLY = 3500

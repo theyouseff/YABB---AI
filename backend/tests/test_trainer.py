@@ -106,3 +106,13 @@ async def test_chat_daily_limit(make_client, monkeypatch):  # noqa: F811
     for _ in range(2):
         assert (await c.post("/api/chat", headers=auth(), json={"text": "?"})).status_code == 200
     assert (await c.post("/api/chat", headers=auth(), json={"text": "?"})).status_code == 429
+
+
+def test_trainer_and_plan_prompts_include_knowledge_base():
+    from app.knowledge import KNOWLEDGE, SOURCES
+    from app.mealplan import SYSTEM_PROMPT as PLAN
+    from app.trainer import SYSTEM_PROMPT as TRAINER
+
+    assert KNOWLEDGE in TRAINER and "Evidence rules" in PLAN
+    assert "JSST 2020" in KNOWLEDGE and all(v.startswith("https://") for v in SOURCES.values())
+    assert len(TRAINER) < 9000  # bepul AI limiti uchun ixcham
