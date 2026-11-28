@@ -868,3 +868,24 @@ svg { display: block; flex-shrink: 0; }
 .gain-points { margin: 8px 0 0; padding-left: 16px; font-size: 13px; line-height: 1.45; color: #d6d6db; }
 .gain-points li + li { margin-top: 2px; }
 .gain-points li::marker { color: var(--accent); }
+
+/* --- "Qancha yedingiz?" (AI taxminini tasdiqlash) --- */
+.confirm h2 { margin: 12px 0 4px; }
+.confirm > .hint { margin: 0 0 12px; }
+.confirm-photo { display: block; width: 100%; max-height: 170px; object-fit: cover; border-radius: 16px; }
+.confirm-item { padding: 14px; margin-bottom: 10px; border-radius: 18px; background: var(--card-2); border: 1px solid var(--border); }
+.confirm-head { display: flex; align-items: center; gap: 10px; }
+.confirm-head b { flex: 1; min-width: 0; font-size: 16px; }
+.confirm-remove { width: 36px; height: 36px; border-radius: 50%; display: flex; align-items: center; justify-content: center; color: var(--hint); }
+.confirm-remove svg { width: 18px; height: 18px; }
+.confirm-grams { display: flex; align-items: center; gap: 8px; margin: 10px 0; }
+.confirm-grams .step { width: 48px; height: 48px; }
+.confirm-grams .grams-field { flex: 1; display: flex; align-items: center; justify-content: center; gap: 4px; height: 48px; border-radius: 14px; }
+.confirm-grams .grams-field input { width: 90px; text-align: center; font-size: 24px; font-weight: 800; background: transparent; border: 0; outline: none; font-variant-numeric: tabular-nums; }
+.confirm-grams .grams-field span { color: var(--hint); font-weight: 600; }
+.confirm-portions { display: flex; flex-wrap: wrap; gap: 6px; }
+.confirm-portions .chip { min-height: 32px; font-size: 13px; }
+.confirm-nutri { display: flex; align-items: center; justify-content: space-between; margin-top: 10px; }
+.confirm-kcal { font-size: 20px; font-weight: 800; font-variant-numeric: tabular-nums; }
+.confirm-kcal small { font-size: 12px; color: var(--hint); font-weight: 600; }
+.confirm .btn { margin-top: 6px; }

@@ -150,6 +150,7 @@ class RecognitionResult:
     saved: List[Meal]
     today: List[Meal]
     remaining_today: int
+    photo: Optional[str] = None  # saqlangan rasm (meals/<uuid>.jpg) — tasdiqlab saqlashda ishlatiladi
 
     @property
     def today_totals(self) -> Totals:
@@ -241,9 +242,10 @@ async def recognize_and_save(
 
     result = outcome.result
     saved: List[Meal] = []
-    if auto_save and result.is_food and result.items:
-        # Rasm "Bugun" sahifasida ko'rinishi uchun saqlanadi (bitta rasmdagi hamma ovqatlar uchun bitta fayl)
-        photo = None
+    photo = None
+    if result.is_food and result.items:
+        # Rasm "Bugun" sahifasida ko'rinishi uchun saqlanadi (bitta rasmdagi hamma ovqatlar uchun bitta fayl).
+        # auto_save=false bo'lsa ham — foydalanuvchi grammni tasdiqlagach ovqat shu rasm bilan yoziladi.
         if store is not None:
             try:
                 photo = new_meal_rel()
@@ -251,7 +253,8 @@ async def recognize_and_save(
             except Exception:
                 log.exception("Ovqat rasmini saqlab bo'lmadi")
                 photo = None
-        saved = _save_items(session, user, result, photo)
+        if auto_save:
+            saved = _save_items(session, user, result, photo)
     await session.commit()
 
     return RecognitionResult(
@@ -259,6 +262,7 @@ async def recognize_and_save(
         saved=saved,
         today=await today_meals(session, user),
         remaining_today=max(0, settings.daily_ai_limit - used - 1),
+        photo=photo,
     )
 
 

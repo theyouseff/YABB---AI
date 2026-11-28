@@ -110,8 +110,34 @@ export interface Week {
   average_kcal: number;
 }
 
+export interface RecognizedItem {
+  name: string;
+  name_en: string | null;
+  confidence: number;
+  kcal_100g: number;
+  protein_100g: number;
+  fat_100g: number;
+  carbs_100g: number;
+  suggested_grams: number;
+}
+
+export interface MealCreate {
+  name: string;
+  grams: number;
+  kcal_100g: number;
+  protein_100g: number;
+  fat_100g: number;
+  carbs_100g: number;
+  source?: "ai" | "manual";
+  ai_provider?: string | null;
+  photo?: string | null;
+}
+
 export interface RecognizeResult {
   is_food: boolean;
+  items: RecognizedItem[];
+  /** Saqlangan rasm (auto_save=false) — tasdiqlab saqlashda MealCreate.photo ga beriladi */
+  photo?: string | null;
   saved_meals: Meal[];
   today_totals: Totals;
   goal_kcal: number;

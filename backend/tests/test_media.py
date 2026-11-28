@@ -365,3 +365,34 @@ async def test_db_store_survives_restart(tmp_path):
     assert await b.read("meals/m1.jpg") == b"meal"
     assert await b.read("meals/none.jpg") is None
     await engine.dispose()
+
+
+@pytest.mark.asyncio
+async def test_confirm_grams_flow_recognize_then_batch_save(client):  # noqa: F811
+    # 1) Tanish — saqlanmaydi, lekin rasm saqlanadi va AI taxmini qaytadi
+    r = await client.post("/api/recognize?auto_save=false", headers=auth(),
+                          files={"photo": ("a.jpg", jpeg_bytes(), "image/jpeg")})
+    assert r.status_code == 200, r.text
+    body = r.json()
+    assert body["saved_meals"] == [] and body["photo"].startswith("meals/")
+    item = body["items"][0]
+    assert (await client.get("/api/stats/day", headers=auth())).json()["meals"] == []
+    # 2) Foydalanuvchi grammni o'zgartirib tasdiqlaydi — shu rasm bilan saqlanadi
+    payload = {"items": [{"name": item["name"], "grams": 250, "kcal_100g": item["kcal_100g"],
+                          "protein_100g": item["protein_100g"], "fat_100g": item["fat_100g"],
+                          "carbs_100g": item["carbs_100g"], "photo": body["photo"]}]}
+    r = await client.post("/api/meals/batch", headers=auth(), json=payload)
+    assert r.status_code == 201, r.text
+    meal = r.json()[0]
+    assert meal["grams"] == 250 and meal["kcal"] == pytest.approx(item["kcal_100g"] * 2.5)
+    assert meal["photo_url"] == f"/media/{body['photo']}"
+    assert (await client.get(meal["photo_url"])).status_code == 200
+    day = (await client.get("/api/stats/day", headers=auth())).json()
+    assert len(day["meals"]) == 1
+
+
+@pytest.mark.asyncio
+async def test_batch_rejects_foreign_photo_paths(client):  # noqa: F811
+    bad = {"items": [{"name": "X", "grams": 100, "kcal_100g": 100, "photo": "dishes/../../etc.jpg"}]}
+    assert (await client.post("/api/meals/batch", headers=auth(), json=bad)).status_code == 422
+    assert (await client.post("/api/meals/batch", headers=auth(), json={"items": []})).status_code == 422

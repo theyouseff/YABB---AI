@@ -1,9 +1,9 @@
 import { useEffect, useState } from "react";
 import { api, ApiError } from "./api";
-import { IconBell, IconDrop, IconScale, IconUndo, MealRow, Sheet, Switch } from "./components";
+import { IconBell, IconClose, IconDrop, IconScale, IconUndo, MacroDots, MealRow, Sheet, Switch } from "./components";
 import { n0 } from "./format";
 import { confirmDialog, haptic } from "./telegram";
-import type { Me, Meal, RecognizeResult, Water, Weight } from "./types";
+import type { Me, Meal, MealCreate, RecognizeResult, RecognizedItem, Water, Weight } from "./types";
 
 const errText = (e: unknown, fallback: string) => (e instanceof ApiError ? e.message : fallback);
 
@@ -11,6 +11,7 @@ const errText = (e: unknown, fallback: string) => (e instanceof ApiError ? e.mes
 /** preview — rasm (kamera/galereya); text — "Yozish" orqali kiritilgan matn (rasm bo'lmaydi) */
 export type AnalyzeState =
   | { stage: "loading"; preview: string | null; text?: string }
+  | { stage: "confirm"; preview: string | null; text?: string; result: RecognizeResult }
   | { stage: "done"; preview: string | null; text?: string; result: RecognizeResult }
   | { stage: "error"; preview: string | null; text?: string; message: string };
 
@@ -34,15 +35,17 @@ function AnalyzingPhase() {
 }
 
 export function AnalyzeSheet({
-  state, onClose, onEdit, onRetry,
+  state, onClose, onEdit, onRetry, onConfirm,
 }: {
   state: AnalyzeState;
   onClose: () => void;
   onEdit: (m: Meal) => void;
   onRetry: () => void;
+  onConfirm: (items: MealCreate[]) => Promise<void>;
 }) {
   return (
     <Sheet onClose={onClose}>
+      {state.stage === "confirm" && <ConfirmGrams state={state} onConfirm={onConfirm} onCancel={onClose} />}
       {state.stage === "loading" && (
         <div className="analyzing">
           <Source state={state} />
@@ -407,5 +410,86 @@ export function TextFoodSheet({ initial, onClose, onSubmit }: {
       </div>
       <button className="btn" disabled={!ready} onClick={() => onSubmit(text.trim())}>Hisoblash</button>
     </Sheet>
+  );
+}
+
+
+/* ---------- "Qancha yedingiz?": AI taxminini tasdiqlash ---------- */
+const PORTIONS: [string, number][] = [["½", 0.5], ["1", 1], ["1½", 1.5], ["2", 2]];
+
+type Row = { item: RecognizedItem; grams: string; removed: boolean };
+
+function ConfirmGrams({ state, onConfirm, onCancel }: {
+  state: Extract<AnalyzeState, { stage: "confirm" }>;
+  onConfirm: (items: MealCreate[]) => Promise<void>;
+  onCancel: () => void;
+}) {
+  const [rows, setRows] = useState<Row[]>(() =>
+    state.result.items.map((item) => ({ item, grams: String(Math.round(item.suggested_grams || 100)), removed: false })));
+  const [busy, setBusy] = useState(false);
+  const g = (r: Row) => Math.max(0, Number(r.grams.replace(",", ".")) || 0);
+  const kcal = (r: Row) => (r.item.kcal_100g * g(r)) / 100;
+  const active = rows.filter((r) => !r.removed && g(r) > 0);
+  const total = active.reduce((s, r) => s + kcal(r), 0);
+  const update = (i: number, patch: Partial<Row>) => setRows((rs) => rs.map((r, j) => (j === i ? { ...r, ...patch } : r)));
+
+  async function save() {
+    setBusy(true);
+    try {
+      await onConfirm(active.map((r) => ({
+        name: r.item.name, grams: Math.round(g(r)), kcal_100g: r.item.kcal_100g, protein_100g: r.item.protein_100g,
+        fat_100g: r.item.fat_100g, carbs_100g: r.item.carbs_100g, source: "ai", ai_provider: state.result.provider,
+        photo: state.result.photo ?? null,
+      })));
+    } catch {
+      setBusy(false);
+    }
+  }
+
+  return (
+    <div className="confirm">
+      {state.preview && <img className="confirm-photo" src={state.preview} alt="" />}
+      <h2>Qancha yedingiz?</h2>
+      <p className="hint">AI taxminini yozib qo'ydi — kerak bo'lsa grammni to'g'rilang.</p>
+      {rows.map((r, i) => r.removed ? null : (
+        <div className="confirm-item" key={i}>
+          <div className="confirm-head">
+            <b>{r.item.name}</b>
+            <button className="confirm-remove" aria-label="Olib tashlash" onClick={() => { haptic.tap(); update(i, { removed: true }); }}>
+              <IconClose />
+            </button>
+          </div>
+          <div className="confirm-grams">
+            <button className="step" onClick={() => { haptic.tap(); update(i, { grams: String(Math.max(0, g(r) - 10)) }); }}>−</button>
+            <label className="grams-field">
+              <input inputMode="decimal" value={r.grams} maxLength={5}
+                onChange={(e) => update(i, { grams: e.target.value.replace(/[^\d.,]/g, "") })} />
+              <span>g</span>
+            </label>
+            <button className="step" onClick={() => { haptic.tap(); update(i, { grams: String(g(r) + 10) }); }}>+</button>
+          </div>
+          <div className="confirm-portions">
+            {PORTIONS.map(([label, k]) => {
+              const val = Math.round((r.item.suggested_grams || 100) * k);
+              return (
+                <button key={label} className={`chip ${Math.round(g(r)) === val ? "on" : ""}`}
+                  onClick={() => { haptic.tap(); update(i, { grams: String(val) }); }}>
+                  {label} porsiya
+                </button>
+              );
+            })}
+          </div>
+          <div className="confirm-nutri">
+            <MacroDots protein={(r.item.protein_100g * g(r)) / 100} fat={(r.item.fat_100g * g(r)) / 100}
+              carbs={(r.item.carbs_100g * g(r)) / 100} />
+            <span className="confirm-kcal">{n0(kcal(r))} <small>kkal</small></span>
+          </div>
+        </div>
+      ))}
+      <button className="btn" disabled={busy || active.length === 0} onClick={save}>
+        {busy ? "Saqlanmoqda…" : `Saqlash · +${n0(total)} kkal`}
+      </button>
+      <button className="btn secondary" disabled={busy} onClick={onCancel}>Bekor qilish</button>
+    </div>
   );
 }

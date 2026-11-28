@@ -155,6 +155,14 @@ class MealCreate(BaseModel):
     source: Literal["ai", "manual"] = "ai"
     ai_provider: Optional[str] = Field(default=None, max_length=32)
     eaten_at: Optional[datetime] = None
+    # Tanish paytida saqlangan rasm (RecognizeOut.photo) — faqat shu ko'rinishdagi yo'l qabul qilinadi
+    photo: Optional[str] = Field(default=None, pattern=r"^meals/[0-9a-f]{32}\.jpg$")
+
+
+class MealBatchIn(BaseModel):
+    """Rasmdan topilgan ovqatlar — foydalanuvchi grammni tasdiqlagach birdaniga saqlanadi."""
+
+    items: List[MealCreate] = Field(min_length=1, max_length=10)
 
 
 class MealUpdate(BaseModel):
@@ -228,6 +236,7 @@ class RecognizeOut(BaseModel):
     provider: str
     model: str
     remaining_today: int
+    photo: Optional[str] = None  # auto_save=false: grammni tasdiqlab saqlashda MealCreate.photo ga beriladi
 
 
 

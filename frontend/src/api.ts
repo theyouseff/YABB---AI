@@ -1,6 +1,6 @@
 import { tg } from "./telegram";
 import type {
-  ChatMessage, Day, DayPlan, PlanMeal, Dish, DishEaten, FavoriteIn, Me, Meal, MeUpdate, Plan, ProfileIn, RecognizeResult, Water, Week, Weight,
+  ChatMessage, Day, DayPlan, MealCreate, PlanMeal, Dish, DishEaten, FavoriteIn, Me, Meal, MeUpdate, Plan, ProfileIn, RecognizeResult, Water, Week, Weight,
   WeightSaved,
 } from "./types";
 
@@ -97,11 +97,13 @@ export const api = {
   week: (days = 7) => request<Week>(`/stats/week?days=${days}`),
   /** "Yozish": ovqatni so'z bilan — AI hisoblaydi va o'zi saqlaydi */
   recognizeText: (text: string) => request<RecognizeResult>("/recognize/text", json("POST", { text })),
-  recognize: (photo: Blob) => {
+  /** autoSave=false — ovqat saqlanmaydi, foydalanuvchi "Qancha yedingiz?" da grammni tasdiqlaydi */
+  recognize: (photo: Blob, autoSave = true) => {
     const form = new FormData();
     form.append("photo", photo, "photo.jpg");
-    return request<RecognizeResult>("/recognize", { method: "POST", body: form });
+    return request<RecognizeResult>(`/recognize?auto_save=${autoSave}`, { method: "POST", body: form });
   },
+  saveMeals: (items: MealCreate[]) => request<Meal[]>("/meals/batch", json("POST", { items })),
   updateMeal: (id: number, data: { grams?: number; name?: string }) =>
     request<Meal>(`/meals/${id}`, json("PATCH", data)),
   deleteMeal: (id: number) => request<void>(`/meals/${id}`, { method: "DELETE" }),

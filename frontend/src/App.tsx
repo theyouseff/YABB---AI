@@ -11,7 +11,7 @@ import {
   AnalyzeSheet, EditMealSheet, NotificationsSheet, TextFoodSheet, WaterSheet, WeightSheet, type AnalyzeState,
 } from "./sheets";
 import { haptic, insideTelegram } from "./telegram";
-import type { Day, Me, Meal, Water } from "./types";
+import type { Day, Me, Meal, MealCreate, Water } from "./types";
 
 type Tab = "today" | "plan" | "trainer" | "history" | "settings";
 type Tool = "notifications" | "water" | "weight";
@@ -118,13 +118,34 @@ export default function App() {
     const preview = URL.createObjectURL(file);
     setAnalyze({ stage: "loading", preview });
     try {
-      const result = await api.recognize(await compressImage(file));
-      setAnalyze({ stage: "done", preview, result });
-      if (result.saved_meals.length) haptic.success();
-      reloadDay();
+      // Avval faqat tanish: AI grammni taxmin qiladi, foydalanuvchi "Qancha yedingiz?" da tasdiqlaydi
+      const result = await api.recognize(await compressImage(file), false);
+      if (result.is_food && result.items.length > 0) {
+        haptic.tap();
+        setAnalyze({ stage: "confirm", preview, result });
+      } else {
+        setAnalyze({ stage: "done", preview, result });
+      }
     } catch (err) {
       haptic.error();
       setAnalyze({ stage: "error", preview, message: err instanceof ApiError ? err.message : "Xatolik yuz berdi" });
+    }
+  }
+
+  /** "Qancha yedingiz?" — tasdiqlangan grammlar bilan saqlash, keyin "Qo'shildi" oynasi */
+  async function confirmMeals(items: MealCreate[]) {
+    if (analyze?.stage !== "confirm") return;
+    const { preview, result } = analyze;
+    try {
+      const saved = await api.saveMeals(items);
+      const today = await api.day();
+      haptic.success();
+      setAnalyze({ stage: "done", preview, result: { ...result, saved_meals: saved, today_totals: today.totals } });
+      reloadDay();
+    } catch (err) {
+      haptic.error();
+      toast.show({ text: err instanceof ApiError ? err.message : "Saqlab bo'lmadi", error: true });
+      throw err;
     }
   }
 
@@ -261,6 +282,7 @@ export default function App() {
           state={analyze}
           onClose={closeAnalyze}
           onEdit={setEditing}
+          onConfirm={confirmMeals}
           onRetry={() => {
             const retryText = analyze.preview ? null : analyze.text ?? "";
             closeAnalyze();

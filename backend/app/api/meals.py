@@ -9,7 +9,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from ..db import utcnow
 from ..deps import get_current_user, get_session
 from ..models import Meal, User
-from ..schemas import MealCreate, MealOut, MealUpdate
+from ..schemas import MealBatchIn, MealCreate, MealOut, MealUpdate
 from ..services import get_own_meal, meals_between
 from ..timeutil import day_bounds_utc, local_today, user_tz
 
@@ -61,6 +61,24 @@ async def create_meal(
     session.add(meal)
     await session.commit()
     return meal
+
+
+@router.post("/batch", response_model=List[MealOut], status_code=status.HTTP_201_CREATED)
+async def create_meals_batch(
+    body: MealBatchIn,
+    user: User = Depends(get_current_user),
+    session: AsyncSession = Depends(get_session),
+):
+    """Rasmdan topilgan ovqatlar: foydalanuvchi "Qancha yedingiz?" da grammni tasdiqlagach birdaniga saqlanadi."""
+    eaten_at = utcnow()
+    meals = []
+    for item in body.items:
+        meal = Meal(user_id=user.id, **item.model_dump(exclude={"eaten_at"}), eaten_at=eaten_at)
+        meal.recalc()
+        session.add(meal)
+        meals.append(meal)
+    await session.commit()
+    return meals
 
 
 @router.patch("/{meal_id}", response_model=MealOut)

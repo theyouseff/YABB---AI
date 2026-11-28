@@ -84,4 +84,5 @@ def _out(rr: RecognitionResult, user: User) -> RecognizeOut:
         provider=rr.result.provider,
         model=rr.result.model,
         remaining_today=rr.remaining_today,
+        photo=rr.photo,
     )

@@ -7,7 +7,7 @@ export default defineConfig({
     port: 5173,
     host: true,
     // Lokal ishlab chiqishda API so'rovlari backend'ga yo'naltiriladi
-    proxy: { "/api": "http://localhost:8000" },
+    proxy: { "/api": "http://localhost:8000", "/media": "http://localhost:8000" },
   },
   build: { outDir: "dist", sourcemap: false },
 });
