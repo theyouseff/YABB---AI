@@ -6,6 +6,7 @@ import Onboarding from "./Onboarding";
 import { forgetPlan, PlanPage, prefetchPlan } from "./PlanPage";
 import { TrainerPage } from "./TrainerPage";
 import { HistoryPage, ProfilePage, TodayPage } from "./pages";
+import { CameraView, cameraSupported } from "./camera";
 import { AnalyzeSheet, EditMealSheet, NotificationsSheet, WaterSheet, WeightSheet, type AnalyzeState } from "./sheets";
 import { haptic, insideTelegram } from "./telegram";
 import type { Day, Me, Meal, Water } from "./types";
@@ -31,6 +32,7 @@ export default function App() {
   const [water, setWater] = useState<Water | null>(null);
   const [tool, setTool] = useState<Tool | null>(null);
   const fileRef = useRef<HTMLInputElement>(null);
+  const [cameraOpen, setCameraOpen] = useState(false);
   const toast = useToast();
 
   const reloadDay = useCallback(() => {
@@ -70,15 +72,26 @@ export default function App() {
     return () => document.removeEventListener("visibilitychange", onVisible);
   }, [me, reloadDay]);
 
+  // "Ovqat qo'shish": darhol ilova ichidagi kamera (pastda Galereya); kamera bo'lmasa — oddiy tanlash oynasi
   const pickPhoto = () => {
     haptic.tap();
+    if (cameraSupported()) setCameraOpen(true);
+    else fileRef.current?.click();
+  };
+  const openGallery = () => {
+    setCameraOpen(false);
     fileRef.current?.click();
   };
+  const closeCamera = useCallback(() => setCameraOpen(false), []);
 
   async function onFile(e: React.ChangeEvent<HTMLInputElement>) {
     const file = e.target.files?.[0];
     e.target.value = "";
-    if (!file) return;
+    if (file) await analyzeFile(file);
+  }
+
+  async function analyzeFile(file: File) {
+    setCameraOpen(false);
     const preview = URL.createObjectURL(file);
     setAnalyze({ stage: "loading", preview });
     try {
@@ -172,6 +185,7 @@ export default function App() {
       )}
 
       <input ref={fileRef} type="file" accept="image/*" hidden onChange={onFile} />
+      {cameraOpen && <CameraView onCapture={analyzeFile} onGallery={openGallery} onClose={closeCamera} />}
 
       <nav className="tabbar">
         <div className="tabbar-inner">

@@ -16,6 +16,24 @@ export const IconCamera = () => (
     <circle cx="12" cy="13" r="3.5" />
   </Svg>
 );
+export const IconImage = () => (
+  <Svg>
+    <rect x="3.5" y="4.5" width="17" height="15" rx="3" />
+    <circle cx="9" cy="10" r="1.8" />
+    <path d="M20.5 16l-5-5-8.5 8.5" />
+  </Svg>
+);
+export const IconSwitchCamera = () => (
+  <Svg>
+    <path d="M4 8h3l2-3h6l2 3h3v11H4z" />
+    <path d="M9.5 12.5a2.8 2.8 0 0 1 4.8-1.6M14.5 13.5a2.8 2.8 0 0 1-4.8 1.6M14.6 9.6v1.6H13M9.4 16.4v-1.6H11" />
+  </Svg>
+);
+export const IconClose = () => (
+  <Svg>
+    <path d="M6 6l12 12M18 6L6 18" />
+  </Svg>
+);
 export const IconHome = ({ filled }: { filled?: boolean }) => (
   <Svg fill={filled ? "currentColor" : "none"}>
     <path d="M4 10.5 12 4l8 6.5V19a1 1 0 0 1-1 1h-4.5v-5.5h-5V20H5a1 1 0 0 1-1-1z" />
