@@ -65,6 +65,11 @@ class ProfileIn(BaseModel):
             raise ValueError("Ozish uchun maqsad vazni hozirgi vazndan kam bo'lishi kerak")
         if self.goal == "gain" and self.target_weight_kg <= self.weight_kg:
             raise ValueError("Semirish uchun maqsad vazni hozirgi vazndan ko'p bo'lishi kerak")
+        from .body import unsafe_choice
+
+        reason = unsafe_choice(self.goal, self.weight_kg, self.height_cm, self.target_weight_kg)
+        if reason:
+            raise ValueError(reason)
         return self
 
 

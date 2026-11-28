@@ -2,6 +2,7 @@ import { useEffect, useMemo, useState, type ReactNode } from "react";
 import { api, ApiError } from "./api";
 import { n0 } from "./format";
 import { haptic, tg } from "./telegram";
+import { advice, assess, goalWarning, targetError, targetNote, type Body } from "./body";
 import type { Activity, Goal, Me, Pace, Plan, ProfileIn, Sex } from "./types";
 
 type Draft = {
@@ -78,6 +79,8 @@ function toProfile(d: Draft): ProfileIn {
   };
 }
 
+const bodyOf = (d: Draft): Body | null => assess(num(d.weight_kg), num(d.height_cm), num(d.age) || undefined);
+
 /** Har bir qadam uchun xato matni (bo'sh bo'lsa — davom etish mumkin) */
 function validate(step: Step, d: Draft): string {
   const w = num(d.weight_kg);
@@ -93,14 +96,17 @@ function validate(step: Step, d: Draft): string {
       if (!(num(d.height_cm) >= 100 && num(d.height_cm) <= 250)) return "Bo'y 100–250 sm oralig'ida bo'lishi kerak";
       if (!d.weight_kg) return "Vazningizni kiriting";
       return w >= 30 && w <= 300 ? "" : "Vazn 30–300 kg oralig'ida bo'lishi kerak";
-    case "goal":
-      return d.goal ? "" : "Maqsadni tanlang";
+    case "goal": {
+      if (!d.goal) return "Maqsadni tanlang";
+      const warn = goalWarning(bodyOf(d), d.goal);
+      return warn?.block ? warn.text : "";
+    }
     case "target": {
       const t = num(d.target_weight_kg);
       if (!(t >= 30 && t <= 300)) return "Maqsad vaznini kiriting (30–300 kg)";
       if (d.goal === "lose" && t >= w) return `Ozish uchun ${n0(w)} kg dan kam bo'lishi kerak`;
       if (d.goal === "gain" && t <= w) return `Semirish uchun ${n0(w)} kg dan ko'p bo'lishi kerak`;
-      return "";
+      return targetError(bodyOf(d), d.goal, t);
     }
     case "activity":
       return d.activity ? "" : "Faollik darajasini tanlang";
@@ -155,7 +161,12 @@ export default function Onboarding({ me, editing, onDone, onCancel }: {
     if (error) { haptic.error(); return; }
     haptic.tap();
     setTouched(false);
-    if (step !== "plan") { setI(i + 1); return; }
+    if (step !== "plan") {
+      // Maqsad hali tanlanmagan bo'lsa — vazn holatiga qarab tavsiya etilganini oldindan belgilaymiz
+      if (step === "body" && !d.goal && body) set("goal", body.suggestedGoal);
+      setI(i + 1);
+      return;
+    }
     setBusy(true);
     try {
       const res = await api.saveProfile(toProfile(d));
@@ -170,6 +181,8 @@ export default function Onboarding({ me, editing, onDone, onCancel }: {
 
   const weight = num(d.weight_kg);
   const diff = num(d.target_weight_kg) - weight;
+  const body = bodyOf(d);
+  const goalWarn = goalWarning(body, d.goal);
 
   return (
     <div className="onb">
@@ -202,6 +215,7 @@ export default function Onboarding({ me, editing, onDone, onCancel }: {
           <Q title="Bo'y va vazn" sub="Hozirgi o'lchamlaringiz">
             <Input label="Bo'yingiz" value={d.height_cm} onChange={(v) => set("height_cm", decimal(v))} numeric suffix="sm" placeholder="175" />
             <Input label="Vazningiz" value={d.weight_kg} onChange={(v) => set("weight_kg", decimal(v))} numeric suffix="kg" placeholder="75" />
+            {body && <BodyCard body={body} weight={weight} height={num(d.height_cm)} />}
           </Q>
         )}
 
@@ -209,9 +223,11 @@ export default function Onboarding({ me, editing, onDone, onCancel }: {
           <Q title="Maqsadingiz qanday?" sub="Kunlik kaloriya shunga qarab hisoblanadi">
             <div className="options">
               {GOALS.map((g) => (
-                <Option key={g.id} on={d.goal === g.id} onClick={() => set("goal", g.id)} icon={g.icon} title={g.title} sub={g.sub} />
+                <Option key={g.id} on={d.goal === g.id} onClick={() => set("goal", g.id)} icon={g.icon} title={g.title} sub={g.sub}
+                  badge={body && body.category !== "teen" && body.suggestedGoal === g.id ? "Tavsiya" : undefined} />
               ))}
             </div>
+            {goalWarn && <p className={`body-warn ${goalWarn.block ? "block" : ""}`}>{goalWarn.text}</p>}
           </Q>
         )}
 
@@ -220,8 +236,16 @@ export default function Onboarding({ me, editing, onDone, onCancel }: {
              sub={`Hozir: ${d.weight_kg} kg`}>
             <Input label="Maqsad vazni" value={d.target_weight_kg} onChange={(v) => set("target_weight_kg", decimal(v))} numeric suffix="kg" autoFocus
               placeholder={String(Math.round(weight + (d.goal === "lose" ? -5 : 5)))} />
+            {body?.suggestedTarget != null && body.suggestedGoal === d.goal && String(body.suggestedTarget) !== d.target_weight_kg && (
+              <button className="chip body-chip" onClick={() => { haptic.tap(); set("target_weight_kg", String(body.suggestedTarget)); }}>
+                💡 Tavsiya: {body.suggestedTarget} kg{body.category.startsWith("obese") ? " (birinchi bosqich)" : ""}
+              </button>
+            )}
             {Number.isFinite(diff) && d.target_weight_kg && !validate("target", d) && (
               <div className="onb-diff">{diff > 0 ? "+" : "−"}{n0(Math.abs(diff))} kg</div>
+            )}
+            {d.target_weight_kg && !validate("target", d) && targetNote(body, d.goal, num(d.target_weight_kg), num(d.height_cm)) && (
+              <p className="body-warn">{targetNote(body, d.goal, num(d.target_weight_kg), num(d.height_cm))}</p>
             )}
             <div className="onb-label">Qanday tezlikda?</div>
             <div className="options three">
@@ -263,6 +287,9 @@ export default function Onboarding({ me, editing, onDone, onCancel }: {
                   )}
                   {d.goal === "maintain" && <p>⚖️ Shu me'yorda vazningiz o'zgarmay turadi</p>}
                   <p>🔥 Organizm sarfi: kuniga ~{n0(plan.tdee)} kkal</p>
+                  {body && body.category !== "teen" && (
+                    <p>📏 BMI {body.bmi} — {body.label.toLowerCase()} · sog'lom vazn {body.healthyMin}–{body.healthyMax} kg</p>
+                  )}
                   {plan.limited_by_minimum && <p>⚠️ Xavfsizlik uchun me'yor minimal chegarada qoldirildi, shuning uchun tezlik biroz sekinroq.</p>}
                 </div>
                 <p className="hint" style={{ textAlign: "center" }}>Keyin Sozlamalardan istalgan vaqt o'zgartirish mumkin</p>
@@ -309,8 +336,8 @@ function Input({ label, value, onChange, numeric, suffix, placeholder, autoFocus
   );
 }
 
-function Option({ on, onClick, icon, title, sub, compact }: {
-  on: boolean; onClick: () => void; icon?: string; title: string; sub?: string; compact?: boolean;
+function Option({ on, onClick, icon, title, sub, compact, badge }: {
+  on: boolean; onClick: () => void; icon?: string; title: string; sub?: string; compact?: boolean; badge?: string;
 }) {
   return (
     <button className={`option ${on ? "on" : ""} ${compact ? "compact" : ""}`} onClick={() => { haptic.tap(); onClick(); }}>
@@ -319,6 +346,37 @@ function Option({ on, onClick, icon, title, sub, compact }: {
         <b>{title}</b>
         {sub && <small>{sub}</small>}
       </span>
+      {badge && <span className="option-badge">{badge}</span>}
     </button>
+  );
+}
+
+/** Bo'y va vazn kiritilishi bilan chiqadigan baho kartasi */
+function BodyCard({ body, weight, height }: { body: Body; weight: number; height: number }) {
+  const { status, tip } = advice(body, weight);
+  // BMI shkalasidagi o'rin: 15 … 45
+  const pos = Math.min(100, Math.max(0, ((body.bmi - 15) / 30) * 100));
+  return (
+    <div className={`body-card ${body.level}`}>
+      <div className="body-head">
+        {body.category !== "teen" && <div className="body-bmi"><b>{body.bmi}</b><small>BMI</small></div>}
+        <div>
+          <div className="body-label">{body.label}</div>
+          <div className="hint">Bo'yingiz {n0(height)} sm uchun sog'lom vazn: <b>{body.healthyMin}–{body.healthyMax} kg</b></div>
+        </div>
+      </div>
+      {body.category !== "teen" && (
+        <div className="body-scale" aria-hidden><i style={{ left: `${pos}%` }} /></div>
+      )}
+      <p className="body-status">{status}</p>
+      <p className="body-tip">{tip}</p>
+      {body.seeDoctor && (
+        <p className="body-doctor">
+          {body.category === "severe_under"
+            ? "⚕️ Bunday ozg'inlikda shifokorga ko'rining — sababini aniqlash muhim."
+            : "⚕️ Bunday vaznda o'zgarishni shifokor bilan kelishib boshlang — qon bosimi va qandni tekshirtiring."}
+        </p>
+      )}
+    </div>
   );
 }

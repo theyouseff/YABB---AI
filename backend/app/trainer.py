@@ -41,6 +41,10 @@ def build_context(user: User, today: Sequence[Meal], plan_summary: Optional[str]
             f"Profil: {user.first_name}, {'erkak' if user.sex == 'male' else 'ayol'}, {age} yosh, "
             f"{user.height_cm:g} sm, {user.weight_kg:g} kg, faollik: {ACTIVITY_UZ.get(user.activity or '', '?')}"
         )
+        from .body import assess
+
+        a = assess(user.weight_kg, user.height_cm, age)
+        lines.append(f"BMI {a.bmi} — {a.label}; bo'yi uchun sog'lom vazn {a.healthy_min}–{a.healthy_max} kg")
         target = f" → {user.target_weight_kg:g} kg" if user.target_weight_kg else ""
         lines.append(f"Maqsad: {GOAL_UZ.get(user.goal or '', '?')}{target}")
     else:
