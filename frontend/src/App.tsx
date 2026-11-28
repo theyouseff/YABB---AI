@@ -7,7 +7,9 @@ import { forgetPlan, PlanPage, prefetchPlan } from "./PlanPage";
 import { TrainerPage } from "./TrainerPage";
 import { HistoryPage, ProfilePage, TodayPage } from "./pages";
 import { CameraView, cameraSupported } from "./camera";
-import { AnalyzeSheet, EditMealSheet, NotificationsSheet, WaterSheet, WeightSheet, type AnalyzeState } from "./sheets";
+import {
+  AnalyzeSheet, EditMealSheet, NotificationsSheet, TextFoodSheet, WaterSheet, WeightSheet, type AnalyzeState,
+} from "./sheets";
 import { haptic, insideTelegram } from "./telegram";
 import type { Day, Me, Meal, Water } from "./types";
 
@@ -33,6 +35,7 @@ export default function App() {
   const [tool, setTool] = useState<Tool | null>(null);
   const fileRef = useRef<HTMLInputElement>(null);
   const [cameraOpen, setCameraOpen] = useState(false);
+  const [textFood, setTextFood] = useState<string | null>(null);  // "Yozish" oynasi (boshlang'ich matn)
   const toast = useToast();
 
   const reloadDay = useCallback(() => {
@@ -83,6 +86,26 @@ export default function App() {
     fileRef.current?.click();
   };
   const closeCamera = useCallback(() => setCameraOpen(false), []);
+  const openWrite = () => {
+    setCameraOpen(false);
+    setTextFood("");
+  };
+  const closeTextFood = useCallback(() => setTextFood(null), []);
+
+  /** "Yozish": AI matndan kaloriya va BJU ni hisoblab, o'zi saqlaydi */
+  async function analyzeText(text: string) {
+    setTextFood(null);
+    setAnalyze({ stage: "loading", preview: null, text });
+    try {
+      const result = await api.recognizeText(text);
+      setAnalyze({ stage: "done", preview: null, text, result });
+      if (result.saved_meals.length) haptic.success();
+      reloadDay();
+    } catch (err) {
+      haptic.error();
+      setAnalyze({ stage: "error", preview: null, text, message: err instanceof ApiError ? err.message : "Xatolik yuz berdi" });
+    }
+  }
 
   async function onFile(e: React.ChangeEvent<HTMLInputElement>) {
     const file = e.target.files?.[0];
@@ -106,7 +129,7 @@ export default function App() {
   }
 
   const closeAnalyze = useCallback(() => {
-    setAnalyze((a) => { if (a) URL.revokeObjectURL(a.preview); return null; });
+    setAnalyze((a) => { if (a?.preview) URL.revokeObjectURL(a.preview); return null; });
   }, []);
   const closeEdit = useCallback(() => setEditing(null), []);
   const closeTool = useCallback(() => setTool(null), []);
@@ -185,7 +208,8 @@ export default function App() {
       )}
 
       <input ref={fileRef} type="file" accept="image/*" hidden onChange={onFile} />
-      {cameraOpen && <CameraView onCapture={analyzeFile} onGallery={openGallery} onClose={closeCamera} />}
+      {cameraOpen && <CameraView onCapture={analyzeFile} onGallery={openGallery} onWrite={openWrite} onClose={closeCamera} />}
+      {textFood !== null && <TextFoodSheet initial={textFood} onClose={closeTextFood} onSubmit={analyzeText} />}
 
       <nav className="tabbar">
         <div className="tabbar-inner">
@@ -237,7 +261,12 @@ export default function App() {
           state={analyze}
           onClose={closeAnalyze}
           onEdit={setEditing}
-          onRetry={() => { closeAnalyze(); pickPhoto(); }}
+          onRetry={() => {
+            const retryText = analyze.preview ? null : analyze.text ?? "";
+            closeAnalyze();
+            if (retryText === null) pickPhoto();
+            else setTextFood(retryText);
+          }}
         />
       )}
 

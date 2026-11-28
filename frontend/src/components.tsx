@@ -23,12 +23,6 @@ export const IconImage = () => (
     <path d="M20.5 16l-5-5-8.5 8.5" />
   </Svg>
 );
-export const IconSwitchCamera = () => (
-  <Svg>
-    <path d="M4 8h3l2-3h6l2 3h3v11H4z" />
-    <path d="M9.5 12.5a2.8 2.8 0 0 1 4.8-1.6M14.5 13.5a2.8 2.8 0 0 1-4.8 1.6M14.6 9.6v1.6H13M9.4 16.4v-1.6H11" />
-  </Svg>
-);
 export const IconClose = () => (
   <Svg>
     <path d="M6 6l12 12M18 6L6 18" />
@@ -288,7 +282,8 @@ export function Photo({ src, emoji = "🍽", className = "" }: { src?: string | 
   return <img className={`photo ${className}`} src={assetUrl(src) ?? undefined} alt="" loading="lazy" onError={() => setFailed(true)} />;
 }
 
-const SOURCE_EMOJI: Record<string, string> = { ai: "📷", plan: "🥗", manual: "✏️" };
+// Rasmsiz ovqat (yozib qo'shilgan, ratsiondan) — belgi bilan ko'rsatiladi
+const SOURCE_EMOJI: Record<string, string> = { ai: "🍽", plan: "🥗", manual: "✏️" };
 
 /* ---------- Rangli nuqtali makrolar: oqsil · yog' · uglevod ---------- */
 export function MacroDots({ protein, fat, carbs }: { protein: number; fat: number; carbs: number }) {

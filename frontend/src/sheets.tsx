@@ -8,10 +8,17 @@ import type { Me, Meal, RecognizeResult, Water, Weight } from "./types";
 const errText = (e: unknown, fallback: string) => (e instanceof ApiError ? e.message : fallback);
 
 /* ---------- Rasm tahlili: jarayon va natija ---------- */
+/** preview — rasm (kamera/galereya); text — "Yozish" orqali kiritilgan matn (rasm bo'lmaydi) */
 export type AnalyzeState =
-  | { stage: "loading"; preview: string }
-  | { stage: "done"; preview: string; result: RecognizeResult }
-  | { stage: "error"; preview: string; message: string };
+  | { stage: "loading"; preview: string | null; text?: string }
+  | { stage: "done"; preview: string | null; text?: string; result: RecognizeResult }
+  | { stage: "error"; preview: string | null; text?: string; message: string };
+
+/** Tahlil oynasining tepasi: rasm yoki yozilgan matn */
+function Source({ state, dim }: { state: AnalyzeState; dim?: boolean }) {
+  if (state.preview) return <img src={state.preview} alt="" className={dim ? "dim" : ""} />;
+  return <blockquote className={`analyzing-text ${dim ? "dim" : ""}`}>«{state.text}»</blockquote>;
+}
 
 /* Tahlil kutilayotganda bosqichlar navbat bilan ko'rsatiladi (oxirgisida to'xtaydi) */
 const PHASES = ["Rasm o'qilmoqda…", "Ovqat aniqlanmoqda…", "Kaloriya hisoblanmoqda…"];
@@ -38,19 +45,19 @@ export function AnalyzeSheet({
     <Sheet onClose={onClose}>
       {state.stage === "loading" && (
         <div className="analyzing">
-          <img src={state.preview} alt="" />
-          <p className="analyzing-title">Ovqat tahlil qilinmoqda…</p>
-          <AnalyzingPhase />
-          <p className="hint">Odatda 3–8 soniya</p>
+          <Source state={state} />
+          <p className="analyzing-title">{state.preview ? "Ovqat tahlil qilinmoqda…" : "Kaloriya hisoblanmoqda…"}</p>
+          {state.preview && <AnalyzingPhase />}
+          <p className="hint">{state.preview ? "Odatda 3–8 soniya" : "Odatda 2–4 soniya"}</p>
         </div>
       )}
 
       {state.stage === "error" && (
         <div className="analyzing">
-          <img src={state.preview} alt="" className="dim" />
+          <Source state={state} dim />
           <p className="analyzing-title">{state.message}</p>
           <div className="analyzing-actions">
-            <button className="btn" onClick={onRetry}>Boshqa rasm tanlash</button>
+            <button className="btn" onClick={onRetry}>{state.preview ? "Boshqa rasm tanlash" : "Qayta yozish"}</button>
             <button className="btn secondary" onClick={onClose}>Yopish</button>
           </div>
         </div>
@@ -61,9 +68,10 @@ export function AnalyzeSheet({
         if (!result.is_food || result.saved_meals.length === 0) {
           return (
             <div className="analyzing">
-              <img src={state.preview} alt="" className="dim" />
-              <p className="analyzing-title">Rasmda ovqat topilmadi</p>
-              <p className="hint">Ovqatni yaqinroqdan, yorug' joyda rasmga olib ko'ring.</p>
+              <Source state={state} dim />
+              <p className="analyzing-title">{state.preview ? "Rasmda ovqat topilmadi" : "Ovqat aniqlanmadi"}</p>
+              <p className="hint">{state.preview ? "Ovqatni yaqinroqdan, yorug' joyda rasmga olib ko'ring."
+                : "Nima va qancha yeganingizni yozing, masalan: 2 ta somsa, 1 piyola choy."}</p>
               <div className="analyzing-actions">
                 <button className="btn" onClick={onRetry}>Qayta urinish</button>
               </div>
@@ -87,7 +95,7 @@ export function AnalyzeSheet({
             <button className="btn" onClick={onClose}>Tayyor</button>
             {result.remaining_today <= 5 && (
               <p className="hint" style={{ textAlign: "center" }}>
-                Bugun yana {result.remaining_today} ta rasm tahlil qilish mumkin
+                Bugun yana {result.remaining_today} ta AI tahlil qilish mumkin
               </p>
             )}
           </>
@@ -365,6 +373,39 @@ export function WeightSheet({ me, onClose, onSaved, onError }: {
         {valid ? "Saqlaganingizda kunlik me'yor qayta hisoblanadi" : "Vazn 30–300 kg oralig'ida bo'lishi kerak"}
       </p>
       <button className="btn" disabled={!valid || busy} onClick={save}>{busy ? "Saqlanmoqda…" : "Saqlash"}</button>
+    </Sheet>
+  );
+}
+
+
+/* ---------- "Yozish": ovqatni so'z bilan kiritish ---------- */
+const FOOD_EXAMPLES = ["2 ta somsa", "1 laganda osh", "1 kosa mastava", "yarim non", "1 piyola choy shakarsiz",
+  "200 g tovuq ko'kragi", "2 ta tuxum", "1 stakan qatiq"];
+
+export function TextFoodSheet({ initial, onClose, onSubmit }: {
+  initial?: string; onClose: () => void; onSubmit: (text: string) => void;
+}) {
+  const [text, setText] = useState(initial || "");
+  const add = (ex: string) => {
+    haptic.tap();
+    setText((t) => (t.trim() ? `${t.trim().replace(/,$/, "")}, ${ex}` : ex));
+  };
+  const ready = text.trim().length >= 2;
+  return (
+    <Sheet onClose={onClose} className="text-food-sheet">
+      <h2>Nima yedingiz?</h2>
+      <p className="hint">Ovqat va miqdorini yozing — AI kaloriya, oqsil, yog' va uglevodni hisoblab, bugungi ro'yxatga qo'shadi.</p>
+      <textarea
+        className="products-input" rows={3} maxLength={500} value={text} autoFocus
+        placeholder="Masalan: 2 ta somsa, 1 piyola choy shakarsiz"
+        onChange={(e) => setText(e.target.value)}
+      />
+      <div className="products-quick">
+        {FOOD_EXAMPLES.map((ex) => (
+          <button key={ex} className="chip" onClick={() => add(ex)}>{ex}</button>
+        ))}
+      </div>
+      <button className="btn" disabled={!ready} onClick={() => onSubmit(text.trim())}>Hisoblash</button>
     </Sheet>
   );
 }

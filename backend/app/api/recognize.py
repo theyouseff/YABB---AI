@@ -1,14 +1,17 @@
 from __future__ import annotations
 
 from fastapi import APIRouter, Depends, File, HTTPException, Query, UploadFile, status
+from pydantic import BaseModel, Field
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from ..ai import FoodRecognizerChain
 from ..config import Settings
-from ..deps import get_chain, get_current_user, get_session, get_settings_dep, get_store
+from ..deps import get_chain, get_current_user, get_fast_chain, get_session, get_settings_dep, get_store
 from ..models import User
 from ..schemas import MealOut, NutritionOut, RecognizedItem, RecognizeOut
-from ..services import AIUnavailable, BadImage, LimitReached, TooLarge, recognize_and_save
+from ..services import (
+    AIUnavailable, BadImage, LimitReached, RecognitionResult, TooLarge, recognize_and_save, recognize_text_and_save,
+)
 
 router = APIRouter(tags=["AI"])
 
@@ -35,6 +38,34 @@ async def recognize(
     except AIUnavailable as e:
         raise HTTPException(status.HTTP_503_SERVICE_UNAVAILABLE, str(e))
 
+    return _out(rr, user)
+
+
+class TextIn(BaseModel):
+    text: str = Field(min_length=2, max_length=500)
+
+
+@router.post("/recognize/text", response_model=RecognizeOut)
+async def recognize_text(
+    body: TextIn,
+    user: User = Depends(get_current_user),
+    session: AsyncSession = Depends(get_session),
+    chain: FoodRecognizerChain = Depends(get_fast_chain),
+    settings: Settings = Depends(get_settings_dep),
+):
+    """"Yozish": ovqatni so'z bilan yozish (masalan "2 ta somsa, 1 piyola choy") — AI hisoblab, o'zi saqlaydi."""
+    if not body.text.strip():
+        raise HTTPException(status.HTTP_422_UNPROCESSABLE_ENTITY, "Nima yeganingizni yozing")
+    try:
+        rr = await recognize_text_and_save(session, chain, settings, user, body.text)
+    except LimitReached as e:
+        raise HTTPException(status.HTTP_429_TOO_MANY_REQUESTS, str(e))
+    except AIUnavailable as e:
+        raise HTTPException(status.HTTP_503_SERVICE_UNAVAILABLE, str(e))
+    return _out(rr, user)
+
+
+def _out(rr: RecognitionResult, user: User) -> RecognizeOut:
     items = []
     for it in rr.result.items:
         grams = round(it.estimated_grams or 100)

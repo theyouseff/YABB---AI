@@ -156,6 +156,56 @@ class RecognitionResult:
         return totals_of(self.today)
 
 
+def _save_items(session: AsyncSession, user: User, result: FoodResult, photo: Optional[str]) -> List[Meal]:
+    """AI topgan ovqatlarni bugungi ro'yxatga yozadi (commit qilinmaydi)."""
+    eaten_at, saved = utcnow(), []
+    for it in result.items:
+        meal = Meal(
+            user_id=user.id, name=it.name[:200], grams=round(it.estimated_grams or 100),
+            kcal_100g=it.kcal_100g, protein_100g=it.protein_100g,
+            fat_100g=it.fat_100g, carbs_100g=it.carbs_100g,
+            source="ai", ai_provider=result.provider, eaten_at=eaten_at, photo=photo,
+        )
+        meal.recalc()
+        session.add(meal)
+        saved.append(meal)
+    return saved
+
+
+async def recognize_text_and_save(
+    session: AsyncSession, chain: FoodRecognizerChain, settings: Settings, user: User, text: str,
+) -> RecognitionResult:
+    """"Yozish": ovqatni so'z bilan yozadi (masalan "2 ta somsa, 1 piyola choy") — AI kaloriya va BJU ni
+    hisoblaydi, natija rasm orqali qo'shilgandagidek bugungi ro'yxatga avtomatik yoziladi."""
+    from .ai.base import parse_food_json
+    from .ai.prompt import TEXT_SYSTEM_PROMPT
+
+    used = await used_today(session, user.id)
+    if used >= settings.daily_ai_limit:
+        raise LimitReached(settings.daily_ai_limit)
+    text = " ".join((text or "").split())[:500]
+    try:
+        out = await chain.generate(TEXT_SYSTEM_PROMPT, text, lambda t: parse_food_json(t, "ai"),
+                                   temperature=0.2, timeout_seconds=40)
+        attempts = out.attempts
+    except AllProvidersFailed as e:
+        out, attempts = None, e.attempts
+    for a in attempts:
+        session.add(AILog(user_id=user.id, provider=a.provider, model=a.model, ok=a.ok,
+                          latency_ms=a.latency_ms, error=(a.error or None) and a.error[:1000]))
+    if out is None:
+        await session.commit()
+        raise AIUnavailable()
+    result = out.value
+    result.provider, result.model = out.provider, out.model
+    saved = _save_items(session, user, result, None) if result.is_food and result.items else []
+    await session.commit()
+    return RecognitionResult(
+        result=result, saved=saved, today=await today_meals(session, user),
+        remaining_today=max(0, settings.daily_ai_limit - used - 1),
+    )
+
+
 async def recognize_and_save(
     session: AsyncSession,
     chain: FoodRecognizerChain,
@@ -192,7 +242,6 @@ async def recognize_and_save(
     result = outcome.result
     saved: List[Meal] = []
     if auto_save and result.is_food and result.items:
-        eaten_at = utcnow()
         # Rasm "Bugun" sahifasida ko'rinishi uchun saqlanadi (bitta rasmdagi hamma ovqatlar uchun bitta fayl)
         photo = None
         if store is not None:
@@ -202,16 +251,7 @@ async def recognize_and_save(
             except Exception:
                 log.exception("Ovqat rasmini saqlab bo'lmadi")
                 photo = None
-        for it in result.items:
-            meal = Meal(
-                user_id=user.id, name=it.name[:200], grams=round(it.estimated_grams or 100),
-                kcal_100g=it.kcal_100g, protein_100g=it.protein_100g,
-                fat_100g=it.fat_100g, carbs_100g=it.carbs_100g,
-                source="ai", ai_provider=result.provider, eaten_at=eaten_at, photo=photo,
-            )
-            meal.recalc()
-            session.add(meal)
-            saved.append(meal)
+        saved = _save_items(session, user, result, photo)
     await session.commit()
 
     return RecognitionResult(

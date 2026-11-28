@@ -95,6 +95,8 @@ export const api = {
   chatClear: () => request<void>("/chat", { method: "DELETE" }),
   day: (date?: string) => request<Day>(`/stats/day${date ? `?day=${date}` : ""}`),
   week: (days = 7) => request<Week>(`/stats/week?days=${days}`),
+  /** "Yozish": ovqatni so'z bilan — AI hisoblaydi va o'zi saqlaydi */
+  recognizeText: (text: string) => request<RecognizeResult>("/recognize/text", json("POST", { text })),
   recognize: (photo: Blob) => {
     const form = new FormData();
     form.append("photo", photo, "photo.jpg");

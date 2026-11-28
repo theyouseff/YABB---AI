@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import { IconClose, IconImage, IconSwitchCamera } from "./components";
+import { IconClose, IconImage, IconPencil } from "./components";
 import { haptic, tg } from "./telegram";
 
 /** Kamera brauzerda/Telegram'da ishlaydimi (HTTPS + getUserMedia) */
@@ -8,17 +8,17 @@ export const cameraSupported = () =>
 
 /** "Ovqat qo'shish": ilova ichidagi to'liq ekranli kamera — pastda Galereya tugmasi.
  *  Kameraga ruxsat bo'lmasa — xabar chiqadi, Galereya tugmasi baribir ishlaydi. */
-export function CameraView({ onCapture, onGallery, onClose }: {
+export function CameraView({ onCapture, onGallery, onWrite, onClose }: {
   onCapture: (file: File) => void;
   onGallery: () => void;
+  onWrite: () => void;
   onClose: () => void;
 }) {
   const videoRef = useRef<HTMLVideoElement>(null);
   const streamRef = useRef<MediaStream | null>(null);
-  const [facing, setFacing] = useState<"environment" | "user">("environment");
+  const facing = "environment";  // orqa kamera
   const [ready, setReady] = useState(false);
   const [flash, setFlash] = useState(false);
-  const [canSwitch, setCanSwitch] = useState(false);
   const [denied, setDenied] = useState(false);
 
   // Kamerani ochish (old/orqa almashganda qayta ochiladi)
@@ -35,9 +35,6 @@ export function CameraView({ onCapture, onGallery, onClose }: {
           v.srcObject = stream;
           v.play().catch(() => undefined);
         }
-        navigator.mediaDevices.enumerateDevices()
-          .then((d) => setCanSwitch(d.filter((x) => x.kind === "videoinput").length > 1))
-          .catch(() => undefined);
       })
       .catch(() => { if (!cancelled) setDenied(true); });
     return () => {
@@ -45,7 +42,7 @@ export function CameraView({ onCapture, onGallery, onClose }: {
       streamRef.current?.getTracks().forEach((t) => t.stop());
       streamRef.current = null;
     };
-  }, [facing]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, []); // eslint-disable-line react-hooks/exhaustive-deps
 
   // Telegram'ning "Orqaga" tugmasi kamerani yopadi
   useEffect(() => {
@@ -66,7 +63,6 @@ export function CameraView({ onCapture, onGallery, onClose }: {
     canvas.width = v.videoWidth;
     canvas.height = v.videoHeight;
     const ctx = canvas.getContext("2d")!;
-    if (facing === "user") { ctx.translate(canvas.width, 0); ctx.scale(-1, 1); } // old kamera — oynadagidek
     ctx.drawImage(v, 0, 0);
     canvas.toBlob((blob) => {
       if (blob) onCapture(new File([blob], `ovqat-${Date.now()}.jpg`, { type: "image/jpeg" }));
@@ -76,7 +72,7 @@ export function CameraView({ onCapture, onGallery, onClose }: {
   return (
     <div className="camera" role="dialog" aria-label="Kamera">
       <video
-        ref={videoRef} className={`camera-video ${facing === "user" ? "mirror" : ""} ${ready ? "on" : ""}`}
+        ref={videoRef} className={`camera-video ${ready ? "on" : ""}`}
         playsInline muted autoPlay onLoadedData={() => setReady(true)}
       />
       {!ready && (
@@ -110,12 +106,9 @@ export function CameraView({ onCapture, onGallery, onClose }: {
         <button className="camera-shutter" onClick={shoot} disabled={!ready} aria-label="Rasmga olish">
           <span />
         </button>
-        <button
-          className="camera-side" disabled={!canSwitch}
-          onClick={() => { haptic.tap(); setFacing((f) => (f === "environment" ? "user" : "environment")); }}
-        >
-          <span className="camera-side-icon"><IconSwitchCamera /></span>
-          <span>Aylantirish</span>
+        <button className="camera-side" onClick={() => { haptic.tap(); onWrite(); }}>
+          <span className="camera-side-icon"><IconPencil /></span>
+          <span>Yozish</span>
         </button>
       </div>
     </div>
