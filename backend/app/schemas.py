@@ -30,6 +30,7 @@ class MeOut(BaseModel):
     goal: Optional[str] = None
     target_weight_kg: Optional[float] = None
     pace: Optional[str] = None
+    gain_type: Optional[str] = None
     activity: Optional[str] = None
     # Sozlamalar / kuzatuv
     summary_enabled: bool = True  # kun yakuni hisoboti botda (21:30)
@@ -48,6 +49,8 @@ class ProfileIn(BaseModel):
     goal: Literal["lose", "maintain", "gain"]
     target_weight_kg: Optional[float] = Field(default=None, ge=30, le=300)
     pace: Literal["slow", "normal", "fast"] = "normal"
+    # Vazn olishda: mushak massasi (zalda) yoki umumiy vazn (juda ozg'inlar uchun)
+    gain_type: Literal["muscle", "mass"] = "muscle"
     activity: Literal["low", "medium", "high"]
 
     @field_validator("first_name", "last_name")

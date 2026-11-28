@@ -235,7 +235,7 @@ export function ProfilePage({ me, onSaved, onError, onEditProfile }: {
         <InfoRow icon={<IconRuler />} label="Bo'y" value={me.height_cm ? `${me.height_cm} sm` : "—"} />
         <InfoRow icon={<IconScale />} label="Vazn" value={me.weight_kg ? `${me.weight_kg} kg` : "—"} />
         <InfoRow icon={<IconTarget />} label="Maqsad"
-          value={`${me.goal ? GOAL_LABEL[me.goal] : "—"}${me.goal !== "maintain" && me.target_weight_kg ? ` → ${me.target_weight_kg} kg` : ""}`} />
+          value={`${me.goal ? GOAL_LABEL[me.goal] : "—"}${me.goal === "gain" ? (me.gain_type === "mass" ? " · vazn" : " · mushak") : ""}${me.goal !== "maintain" && me.target_weight_kg ? ` → ${me.target_weight_kg} kg` : ""}`} />
         <InfoRow icon={<IconBolt />} label="Faollik" value={me.activity ? ACTIVITY_LABEL[me.activity] : "—"} />
       </div>
       <p className="group-foot">Vazn o'zgarganda yangilang — kunlik me'yor qayta hisoblanadi</p>

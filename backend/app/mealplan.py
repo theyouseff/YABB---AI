@@ -18,6 +18,15 @@ GOAL_TEXT = {"lose": "lose weight (fat loss)", "maintain": "maintain weight", "g
 ACTIVITY_TEXT = {"low": "low (sedentary)", "medium": "moderate", "high": "high"}
 
 
+def goal_text(user) -> str:
+    if user.goal == "gain" and getattr(user, "gain_type", None) == "mass":
+        return "gain overall body weight (underweight person: calorie-dense meals, 4-5 eating occasions)"
+    if user.goal == "gain":
+        return ("gain MUSCLE (lean bulk, does strength training: high protein spread over 4-5 meals, "
+                "carbs around workouts, minimal junk food)")
+    return GOAL_TEXT.get(user.goal or "", "maintain weight")
+
+
 class PlanItem(BaseModel):
     name: str = Field(min_length=1, max_length=120)
     grams: float = Field(gt=0, le=2000)
@@ -130,7 +139,7 @@ def build_user_prompt(user: User, day: date, avoid: Sequence[str], variant: int 
         f"Date: {day.isoformat()} ({WEEKDAYS[day.weekday()]})",
         f"Person: {'male' if user.sex == 'male' else 'female'}, {age} years, "
         f"{user.height_cm:g} cm, {user.weight_kg:g} kg, activity {ACTIVITY_TEXT.get(user.activity or '', 'moderate')}",
-        f"Goal: {GOAL_TEXT.get(user.goal or '', 'maintain weight')}"
+        f"Goal: {goal_text(user)}"
         + (f", target weight {user.target_weight_kg:g} kg" if user.target_weight_kg else ""),
         f"Daily target: {user.daily_kcal_goal} kcal, protein {user.protein_goal or '?'} g, "
         f"fat {user.fat_goal or '?'} g, carbs {user.carbs_goal or '?'} g",

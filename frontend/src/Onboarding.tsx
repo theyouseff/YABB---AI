@@ -4,7 +4,7 @@ import { IconChevron } from "./components";
 import { n0 } from "./format";
 import { haptic, tg } from "./telegram";
 import { advice, assess, goalWarning, targetError, targetNote, type Body } from "./body";
-import type { Activity, Goal, Me, Pace, Plan, ProfileIn, Sex } from "./types";
+import type { Activity, GainType, Goal, Me, Pace, Plan, ProfileIn, Sex } from "./types";
 
 type Draft = {
   first_name: string;
@@ -16,10 +16,11 @@ type Draft = {
   goal: Goal | null;
   target_weight_kg: string;
   pace: Pace;
+  gain_type: GainType | null;
   activity: Activity | null;
 };
 
-const STEPS = ["name", "about", "body", "goal", "target", "activity", "pace", "plan"] as const;
+const STEPS = ["name", "about", "body", "goal", "gaintype", "target", "activity", "pace", "plan"] as const;
 type Step = (typeof STEPS)[number];
 
 const num = (s: string) => Number(s.replace(",", "."));
@@ -31,13 +32,20 @@ const GOALS: { id: Goal; title: string; sub: string }[] = [
   { id: "gain", title: "Semirish", sub: "Vazn va mushak olish" },
 ];
 
-const PACE_INFO: Record<Pace, { title: string; lose: string; gain: string }> = {
-  slow: { title: "Sekin", lose: "Oson, ochlik sezilmaydi", gain: "Deyarli faqat mushak" },
-  normal: { title: "O'rtacha", lose: "Ko'pchilik uchun eng yaxshisi", gain: "Mushak + ozgina yog'" },
-  fast: { title: "Tez", lose: "Intizom kerak, oqsil ko'proq", gain: "Yog' ham ko'proq yig'iladi" },
+const PACE_INFO: Record<Pace, { title: string; lose: string; muscle: string; mass: string }> = {
+  slow: { title: "Sekin", lose: "Oson, ochlik sezilmaydi", muscle: "Deyarli faqat mushak", mass: "Oshqozonga oson" },
+  normal: { title: "O'rtacha", lose: "Ko'pchilik uchun eng yaxshisi", muscle: "Mushak + ozgina yog'", mass: "Ko'pchilik uchun eng yaxshisi" },
+  fast: { title: "Tez", lose: "Intizom kerak, oqsil ko'proq", muscle: "Yog' ham ko'proq yig'iladi", mass: "Ko'p va tez-tez ovqatlanish kerak" },
 };
 
 const fmtKg = (x: number) => x.toLocaleString("ru-RU", { maximumFractionDigits: 2 });
+
+const GAIN_TYPES: { id: GainType; title: string; sub: string; points: string[] }[] = [
+  { id: "muscle", title: "Mushak massasi", sub: "Zalda shug'ullanaman — kuch va relyef kerak",
+    points: ["Sekinroq: +0,2–0,4 kg/hafta, yog' kam yig'iladi", "Oqsil ko'p — 2 g/kg", "Haftada 3–4 marta kuch mashqi shart"] },
+  { id: "mass", title: "Umumiy vazn", sub: "Juda ozg'inman — tezroq to'lishmoqchiman",
+    points: ["Tezroq: +0,25–0,5 kg/hafta", "Kaloriyaga boy, oson yeyiladigan ovqatlar", "Mashq qilsangiz — ko'proq mushak bo'ladi"] },
+];
 
 const ACTIVITIES: { id: Activity; title: string; sub: string }[] = [
   { id: "low", title: "Kam", sub: "Asosan o'tirib ishlayman, sport deyarli yo'q" },
@@ -56,6 +64,7 @@ function draftFrom(me: Me): Draft {
     goal: me.goal,
     target_weight_kg: me.target_weight_kg ? String(me.target_weight_kg) : "",
     pace: me.pace || "normal",
+    gain_type: me.gain_type ?? null,
     activity: me.activity,
   };
 }
@@ -71,6 +80,7 @@ function toProfile(d: Draft): ProfileIn {
     goal: d.goal!,
     target_weight_kg: d.goal === "maintain" ? null : num(d.target_weight_kg),
     pace: d.pace,
+    gain_type: d.gain_type ?? "muscle",
     activity: d.activity!,
   };
 }
@@ -104,6 +114,8 @@ function validate(step: Step, d: Draft): string {
       if (d.goal === "gain" && t <= w) return `Semirish uchun ${n0(w)} kg dan ko'p bo'lishi kerak`;
       return targetError(bodyOf(d), d.goal, t);
     }
+    case "gaintype":
+      return d.gain_type ? "" : "Qanday vazn olmoqchisiz — tanlang";
     case "activity":
       return d.activity ? "" : "Faollik darajasini tanlang";
     default:
@@ -125,7 +137,8 @@ export default function Onboarding({ me, editing, onDone, onCancel }: {
   const [serverError, setServerError] = useState("");
 
   // Vaznni saqlashda maqsad vazni va tezlik so'ralmaydi
-  const steps = useMemo(() => STEPS.filter((s) => (s !== "target" && s !== "pace") || d.goal !== "maintain"), [d.goal]);
+  const steps = useMemo(() => STEPS.filter((s) =>
+    s === "gaintype" ? d.goal === "gain" : (s !== "target" && s !== "pace") || d.goal !== "maintain"), [d.goal]);
   const step = steps[Math.min(i, steps.length - 1)];
   const error = validate(step, d);
   const set = <K extends keyof Draft>(k: K, v: Draft[K]) => setD((x) => ({ ...x, [k]: v }));
@@ -161,6 +174,10 @@ export default function Onboarding({ me, editing, onDone, onCancel }: {
     if (step !== "plan") {
       // Maqsad hali tanlanmagan bo'lsa — vazn holatiga qarab tavsiya etilganini oldindan belgilaymiz
       if (step === "body" && !d.goal && body) set("goal", body.suggestedGoal);
+      // Juda ozg'in (BMI < 18.5) — "Umumiy vazn", qolganlarga — "Mushak massasi" tavsiya
+      if (step === "goal" && d.goal === "gain" && !d.gain_type) {
+        set("gain_type", body && (body.category === "under" || body.category === "severe_under") ? "mass" : "muscle");
+      }
       setI(i + 1);
       return;
     }
@@ -228,6 +245,28 @@ export default function Onboarding({ me, editing, onDone, onCancel }: {
           </Q>
         )}
 
+        {step === "gaintype" && (
+          <Q title="Qanday vazn olmoqchisiz?" sub="Kaloriya, oqsil va ratsion shunga qarab tuziladi">
+            <div className="options">
+              {GAIN_TYPES.map((g) => {
+                const recommended = body && body.category !== "teen"
+                  && ((g.id === "mass") === (body.category === "under" || body.category === "severe_under"));
+                return (
+                  <button key={g.id} className={`option gain-option ${d.gain_type === g.id ? "on" : ""}`}
+                    onClick={() => { haptic.tap(); set("gain_type", g.id); }}>
+                    <span className="option-text">
+                      <b>{g.title}{recommended && <span className="option-badge">Tavsiya</span>}</b>
+                      <small>{g.sub}</small>
+                      <ul className="gain-points">{g.points.map((pt) => <li key={pt}>{pt}</li>)}</ul>
+                    </span>
+                    <span className="option-radio" aria-hidden />
+                  </button>
+                );
+              })}
+            </div>
+          </Q>
+        )}
+
         {step === "target" && d.goal && d.goal !== "maintain" && (
           <Q title={d.goal === "lose" ? "Necha kilogrammgacha ozmoqchisiz?" : "Necha kilogrammgacha semirmoqchisiz?"}
              sub={`Hozir: ${d.weight_kg} kg`}>
@@ -259,7 +298,7 @@ export default function Onboarding({ me, editing, onDone, onCancel }: {
 
         {step === "pace" && d.goal && d.goal !== "maintain" && (
           <Q title="Qanday tezlikda?" sub={d.goal === "lose" ? "Tezlik vazningizga qarab hisoblanadi — xavfsiz chegarada"
-            : "Semirishda sekinroq — ko'proq mushak, kamroq yog'"}>
+            : d.gain_type === "mass" ? "Tezroq to'lishish uchun — kaloriya ko'proq" : "Mushak uchun sekinroq — yog' kam yig'iladi"}>
             {!plan && !serverError && <div className="skeleton" style={{ height: 260 }} />}
             {plan?.options && (
               <div className="options pace-options">
@@ -271,7 +310,7 @@ export default function Onboarding({ me, editing, onDone, onCancel }: {
                         {PACE_INFO[o.pace].title}
                         {o.pace === "normal" && <span className="option-badge">Tavsiya</span>}
                       </b>
-                      <small>{PACE_INFO[o.pace][d.goal as "lose" | "gain"]}</small>
+                      <small>{PACE_INFO[o.pace][d.goal === "lose" ? "lose" : d.gain_type === "mass" ? "mass" : "muscle"]}</small>
                     </span>
                     <span className="pace-nums">
                       <b>{n0(o.daily_kcal)}<small> kkal</small></b>
@@ -311,6 +350,9 @@ export default function Onboarding({ me, editing, onDone, onCancel }: {
                   )}
                   {d.goal === "maintain" && <p>Shu me'yorda vazningiz o'zgarmay turadi</p>}
                   <p>Organizm sarfi: kuniga ~{n0(plan.tdee)} kkal</p>
+                  {d.goal === "gain" && d.gain_type !== "mass" && (
+                    <p>Mushak o'sishi uchun haftada 3–4 marta kuch mashqi shart — reja kerak bo'lsa, AI trenerdan so'rang.</p>
+                  )}
                   {body && body.category !== "teen" && (
                     <p>BMI {body.bmi} — {body.label} · sog'lom vazn {body.healthyMin}–{body.healthyMax} kg</p>
                   )}

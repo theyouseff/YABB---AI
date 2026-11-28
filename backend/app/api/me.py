@@ -28,7 +28,7 @@ def to_me(user: User) -> MeOut:
 
 def _profile_args(p: ProfileIn) -> dict:
     return dict(sex=p.sex, age=p.age, height_cm=p.height_cm, weight_kg=p.weight_kg,
-                activity=p.activity, goal=p.goal, target_weight_kg=p.target_weight_kg)
+                activity=p.activity, goal=p.goal, target_weight_kg=p.target_weight_kg, gain_type=p.gain_type)
 
 
 def plan_for(p: ProfileIn) -> Plan:
@@ -87,6 +87,7 @@ async def save_profile(
     user.goal = body.goal
     user.target_weight_kg = body.target_weight_kg
     user.pace = body.pace
+    user.gain_type = body.gain_type if body.goal == "gain" else None
     user.activity = body.activity
     # Hisoblangan me'yor kunlik maqsadga yoziladi (keyin Sozlamalardan qo'lda o'zgartirish mumkin)
     user.daily_kcal_goal = plan.daily_kcal

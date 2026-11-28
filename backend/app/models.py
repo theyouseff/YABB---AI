@@ -32,6 +32,7 @@ class User(Base):
     goal: Mapped[Optional[str]] = mapped_column(String(16), nullable=True)  # lose | maintain | gain
     target_weight_kg: Mapped[Optional[float]] = mapped_column(Float, nullable=True)
     pace: Mapped[Optional[str]] = mapped_column(String(8), nullable=True)  # slow | normal | fast
+    gain_type: Mapped[Optional[str]] = mapped_column(String(8), nullable=True)  # muscle | mass (vazn olishda)
     activity: Mapped[Optional[str]] = mapped_column(String(8), nullable=True)  # low | medium | high
     onboarded_at: Mapped[Optional[datetime]] = mapped_column(UTCDateTime, nullable=True)
 

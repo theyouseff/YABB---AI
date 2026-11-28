@@ -127,3 +127,36 @@ def test_pace_is_percent_of_weight_with_safety_caps():
     fast = calculate_plan(sex="male", age=19, height_cm=178, weight_kg=124, activity="medium", goal="lose",
                           target_weight_kg=100, pace="fast")
     assert fast.protein_g == 200  # tez ozishda 2.0 g/kg
+
+
+def test_gain_type_muscle_vs_mass():
+    base = dict(sex="male", age=25, height_cm=175, weight_kg=65, activity="medium", goal="gain",
+                target_weight_kg=72, pace="normal")
+    muscle = calculate_plan(**base, gain_type="muscle")
+    mass = calculate_plan(**base, gain_type="mass")
+    assert muscle.kg_per_week == 0.3 and mass.kg_per_week == 0.4  # mushak — sekinroq, yog' kam
+    assert muscle.daily_kcal < mass.daily_kcal
+    assert muscle.protein_g == 130 and mass.protein_g == 104  # 2.0 vs 1.6 g/kg
+    for p in (muscle, mass):
+        assert abs(p.protein_g * 4 + p.fat_g * 9 + p.carbs_g * 4 - p.daily_kcal) < 15
+
+
+@pytest.mark.asyncio
+async def test_profile_saves_gain_type_and_preview_options(client):  # noqa: F811
+    gain = {**PROFILE, "weight_kg": 65, "goal": "gain", "target_weight_kg": 72, "gain_type": "mass"}
+    prev = (await client.post("/api/profile/preview", headers=auth(), json=gain)).json()
+    assert [o["kg_per_week"] for o in prev["options"]] == [0.25, 0.4, 0.5]
+    me = (await client.put("/api/profile", headers=auth(), json=gain)).json()["me"]
+    assert me["gain_type"] == "mass"
+    me = (await client.put("/api/profile", headers=auth(), json=PROFILE)).json()["me"]  # ozishga o'tdi
+    assert me["gain_type"] is None
+
+
+def test_meal_plan_prompt_knows_gain_type():
+    from types import SimpleNamespace
+
+    from app.mealplan import goal_text
+
+    assert "MUSCLE" in goal_text(SimpleNamespace(goal="gain", gain_type="muscle"))
+    assert "overall body weight" in goal_text(SimpleNamespace(goal="gain", gain_type="mass"))
+    assert goal_text(SimpleNamespace(goal="lose", gain_type=None)).startswith("lose")

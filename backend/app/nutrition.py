@@ -15,6 +15,7 @@ Sex = Literal["male", "female"]
 Goal = Literal["lose", "maintain", "gain"]
 Pace = Literal["slow", "normal", "fast"]
 Activity = Literal["low", "medium", "high"]
+GainType = Literal["muscle", "mass"]  # mushak massasi (zalda) | umumiy vazn (juda ozg'inlar uchun)
 
 KCAL_PER_KG = 7700
 
@@ -26,8 +27,13 @@ ACTIVITY_FACTOR_OBESE = {"low": 1.2, "medium": 1.45, "high": 1.6}
 
 # Ozish: haftasiga vaznning necha foizi (124 kg → 0.62 / 0.93 / 1.24 kg; 70 kg → 0.35 / 0.53 / 0.7 kg)
 PACE_PCT_LOSE = {"slow": 0.005, "normal": 0.0075, "fast": 0.01}
-# Semirish: kg/hafta (asosan mushak — tez semirish yog'ga ketadi)
-PACE_KG_GAIN = {"slow": 0.25, "normal": 0.35, "fast": 0.5}
+# Semirish: kg/hafta. Mushak — sekinroq (yog' kam yig'iladi), umumiy vazn — tezroq
+PACE_KG_GAIN = {
+    "muscle": {"slow": 0.2, "normal": 0.3, "fast": 0.4},
+    "mass": {"slow": 0.25, "normal": 0.4, "fast": 0.5},
+}
+PROTEIN_PER_KG_GAIN = {"muscle": 2.0, "mass": 1.6}  # mushak qurish uchun oqsil ko'proq
+FAT_SHARE_GAIN = {"muscle": 0.25, "mass": 0.30}       # umumiy vaznda kaloriyaga boy ovqat yeyish osonroq
 PACES = ("slow", "normal", "fast")
 
 
@@ -85,6 +91,7 @@ def calculate_plan(
     goal: Goal,
     target_weight_kg: Optional[float] = None,
     pace: Pace = "normal",
+    gain_type: GainType = "muscle",
 ) -> Plan:
     bmr = bmr_mifflin(sex, weight_kg, height_cm, age)
     h = height_cm / 100
@@ -100,7 +107,7 @@ def calculate_plan(
             deficit, limited = cap, True
         kcal = tdee - deficit
     elif goal == "gain":
-        kg_per_week = PACE_KG_GAIN[pace]
+        kg_per_week = PACE_KG_GAIN[gain_type if gain_type in PACE_KG_GAIN else "muscle"][pace]
         kcal = tdee + kg_per_week * KCAL_PER_KG / 7
     else:
         kg_per_week, kcal = 0.0, tdee
@@ -122,9 +129,13 @@ def calculate_plan(
         else:
             weeks = math.ceil(abs(weight_kg - target_weight_kg) / kg_per_week)
 
-    per_kg = PROTEIN_PER_KG_FAST_LOSE if goal == "lose" and pace == "fast" else PROTEIN_PER_KG[goal]
+    gt = gain_type if gain_type in PROTEIN_PER_KG_GAIN else "muscle"
+    if goal == "gain":
+        per_kg = PROTEIN_PER_KG_GAIN[gt]
+    else:
+        per_kg = PROTEIN_PER_KG_FAST_LOSE if goal == "lose" and pace == "fast" else PROTEIN_PER_KG[goal]
     protein = round(per_kg * protein_reference_kg(weight_kg, height_cm, goal, target_weight_kg))
-    fat = round(kcal * FAT_SHARE / 9)
+    fat = round(kcal * (FAT_SHARE_GAIN[gt] if goal == "gain" else FAT_SHARE) / 9)
     carbs = max(0, round((kcal - protein * 4 - fat * 9) / 4))
 
     return Plan(

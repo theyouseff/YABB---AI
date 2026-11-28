@@ -112,6 +112,7 @@ def goals_for(user: User) -> Optional[Plan]:
         goal=goal,
         target_weight_kg=target,
         pace=user.pace if user.pace in ("slow", "normal", "fast") else "normal",
+        gain_type=user.gain_type if user.gain_type in ("muscle", "mass") else "muscle",
     )
 
 

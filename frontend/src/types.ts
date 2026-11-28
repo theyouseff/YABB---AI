@@ -17,6 +17,7 @@ export interface Me {
   goal: Goal | null;
   target_weight_kg: number | null;
   pace: Pace | null;
+  gain_type?: GainType | null;
   activity: Activity | null;
   /** Kun yakuni hisoboti (botda har kuni 21:30) */
   summary_enabled: boolean;
@@ -29,6 +30,8 @@ export type MeUpdate = Partial<Pick<Me, "daily_kcal_goal" | "protein_goal" | "fa
 export type Sex = "male" | "female";
 export type Goal = "lose" | "maintain" | "gain";
 export type Pace = "slow" | "normal" | "fast";
+/** Vazn olishda: mushak massasi (zalda) yoki umumiy vazn (juda ozg'inlar uchun) */
+export type GainType = "muscle" | "mass";
 export type Activity = "low" | "medium" | "high";
 
 export interface ProfileIn {
@@ -41,6 +44,7 @@ export interface ProfileIn {
   goal: Goal;
   target_weight_kg: number | null;
   pace: Pace;
+  gain_type: GainType;
   activity: Activity;
 }
 

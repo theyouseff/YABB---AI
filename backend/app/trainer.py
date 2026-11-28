@@ -46,7 +46,11 @@ def build_context(user: User, today: Sequence[Meal], plan_summary: Optional[str]
         a = assess(user.weight_kg, user.height_cm, age)
         lines.append(f"BMI {a.bmi} — {a.label}; bo'yi uchun sog'lom vazn {a.healthy_min}–{a.healthy_max} kg")
         target = f" → {user.target_weight_kg:g} kg" if user.target_weight_kg else ""
-        lines.append(f"Maqsad: {GOAL_UZ.get(user.goal or '', '?')}{target}")
+        goal = GOAL_UZ.get(user.goal or "", "?")
+        if user.goal == "gain":
+            goal = ("mushak massasi olish (zalda kuch mashqlari bilan)" if user.gain_type != "mass"
+                    else "umumiy vazn olish (ozg'in, to'lishmoqchi)")
+        lines.append(f"Maqsad: {goal}{target}")
     else:
         lines.append(f"Profil: {user.first_name}, anketa hali to'ldirilmagan (bo'y/vazn noma'lum)")
     lines.append(

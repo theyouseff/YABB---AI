@@ -861,3 +861,10 @@ svg { display: block; flex-shrink: 0; }
 .pace-nums b small { font-size: 12px; font-weight: 600; color: var(--hint); }
 .pace-nums > small { font-size: 12px; color: var(--hint); font-variant-numeric: tabular-nums; }
 .pace-option.on .pace-nums b { color: var(--accent); }
+
+/* Anketa: vazn olish turi */
+.gain-option { align-items: flex-start; }
+.gain-option .option-radio { margin-top: 2px; }
+.gain-points { margin: 8px 0 0; padding-left: 16px; font-size: 13px; line-height: 1.45; color: #d6d6db; }
+.gain-points li + li { margin-top: 2px; }
+.gain-points li::marker { color: var(--accent); }
