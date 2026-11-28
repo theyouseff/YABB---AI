@@ -16,7 +16,7 @@ from .config import Settings
 from .db import utcnow
 from .dish_images import DishImageWorker
 from .images import BadImage, prepare_image
-from .media import dish_rel, media_url, save_meal_photo
+from .media import dish_rel, meal_photo_bytes, media_url, new_meal_rel
 from .mealplan import SYSTEM_PROMPT as PLAN_SYSTEM_PROMPT
 from .mealplan import MEAL_LABEL, DayMenu, PlanItem, PlanMeal, build_user_prompt, fit_to_target, item_per_100g, parse_menu, plan_out
 from .models import AILog, ChatMessage, Meal, MealPlan, User
@@ -162,6 +162,7 @@ async def recognize_and_save(
     user: User,
     raw: bytes,
     auto_save: bool = True,
+    store=None,  # storage.MediaStore — rasmni "Bugun" sahifasi uchun saqlash
 ) -> RecognitionResult:
     used = await used_today(session, user.id)
     if used >= settings.daily_ai_limit:
@@ -192,11 +193,14 @@ async def recognize_and_save(
     if auto_save and result.is_food and result.items:
         eaten_at = utcnow()
         # Rasm "Bugun" sahifasida ko'rinishi uchun saqlanadi (bitta rasmdagi hamma ovqatlar uchun bitta fayl)
-        try:
-            photo = await asyncio.to_thread(save_meal_photo, settings.media_path, image)
-        except OSError:
-            log.exception("Ovqat rasmini saqlab bo'lmadi")
-            photo = None
+        photo = None
+        if store is not None:
+            try:
+                photo = new_meal_rel()
+                await store.put(photo, await asyncio.to_thread(meal_photo_bytes, image))
+            except Exception:
+                log.exception("Ovqat rasmini saqlab bo'lmadi")
+                photo = None
         for it in result.items:
             meal = Meal(
                 user_id=user.id, name=it.name[:200], grams=round(it.estimated_grams or 100),

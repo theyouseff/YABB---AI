@@ -6,7 +6,7 @@ import logging
 from contextlib import asynccontextmanager
 from typing import Optional, Set
 
-from fastapi import FastAPI, Header, HTTPException, Request
+from fastapi import FastAPI, Header, HTTPException, Request, Response, status
 from fastapi.middleware.cors import CORSMiddleware
 
 from .ai import FoodRecognizerChain, build_chain, make_http_client
@@ -15,6 +15,7 @@ from .config import Settings, get_settings
 from .db import make_engine, make_sessionmaker
 from .dish_images import DishImageWorker
 from .scheduler import PlanScheduler
+from .storage import MediaStore
 
 logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s: %(message)s")
 log = logging.getLogger("kaloriya")
@@ -40,9 +41,9 @@ async def _start_bot(app: FastAPI, settings: Settings) -> None:
         )
         log.info("Bot polling rejimida ishga tushdi")
     elif settings.bot_mode == "webhook":
-        if not settings.webhook_base_url.startswith("https://"):
+        if not settings.public_base_url.startswith("https://"):
             raise RuntimeError("BOT_MODE=webhook uchun WEBHOOK_BASE_URL https:// bilan boshlanishi kerak")
-        url = settings.webhook_base_url.rstrip("/") + WEBHOOK_PATH
+        url = settings.public_base_url + WEBHOOK_PATH
         await bot.set_webhook(
             url,
             secret_token=settings.webhook_secret_token,
@@ -81,12 +82,14 @@ def create_app(settings: Optional[Settings] = None, chain: Optional[FoodRecogniz
         app.state.chain = chain or build_chain(settings, http)
         log.info("AI zanjiri: %s", [p.name for p in app.state.chain.providers] or "BO'SH!")
 
-        settings.media_path.mkdir(parents=True, exist_ok=True)
+        app.state.store = MediaStore(settings.media_path, app.state.sessionmaker, use_db=settings.media_in_db)
+        await app.state.store.start()
         app.state.images = DishImageWorker(
-            settings.media_path, http, settings.pexels_api_key,
+            app.state.store, http, settings.pexels_api_key,
             enabled=settings.dish_images and settings.background_jobs, chain=app.state.chain,
         )
-        app.state.scheduler = PlanScheduler(app.state.sessionmaker, app.state.chain, app.state.images)
+        app.state.scheduler = PlanScheduler(app.state.sessionmaker, app.state.chain, app.state.images,
+                                           interval_seconds=settings.plan_check_minutes * 60)
         if settings.background_jobs:
             app.state.images.start()
             app.state.scheduler.start()
@@ -144,11 +147,16 @@ def create_app(settings: Optional[Settings] = None, chain: Optional[FoodRecogniz
         task.add_done_callback(request.app.state.webhook_tasks.discard)
         return {"ok": True}
 
-    # Rasmlar (ovqat rasmlari, ratsion taomlari)
-    from fastapi.staticfiles import StaticFiles
+    # Rasmlar (ovqat rasmlari, ratsion taomlari) — diskdan yoki bazadan
+    @app.get("/media/{rel:path}", include_in_schema=False)
+    async def media(rel: str, request: Request):
+        data = await request.app.state.store.read(rel)
+        if data is None:
+            raise HTTPException(status.HTTP_404_NOT_FOUND, "Rasm topilmadi")
+        # Nomi o'zgarmaydi (uuid / xesh) — uzoq keshlash mumkin
+        return Response(data, media_type="image/jpeg", headers={"Cache-Control": "public, max-age=2592000, immutable"})
 
-    settings.media_path.mkdir(parents=True, exist_ok=True)
-    app.mount("/media", StaticFiles(directory=settings.media_path), name="media")
+    from fastapi.staticfiles import StaticFiles
 
     # Mini App (frontend/dist) — API bilan bitta manzildan tarqatiladi. Eng oxirida ulanadi,
     # aks holda /api yo'llarini "yutib" yuboradi.

@@ -3,7 +3,7 @@ from __future__ import annotations
 from datetime import date, datetime
 from typing import Optional
 
-from sqlalchemy import BigInteger, Boolean, Date, Float, ForeignKey, Index, Integer, String, Text, UniqueConstraint
+from sqlalchemy import BigInteger, Boolean, Date, Float, ForeignKey, Index, Integer, LargeBinary, String, Text, UniqueConstraint
 from sqlalchemy.orm import Mapped, mapped_column
 
 from .db import Base, UTCDateTime, utcnow
@@ -114,4 +114,16 @@ class ChatMessage(Base):
     user_id: Mapped[int] = mapped_column(BigInteger, ForeignKey("users.id", ondelete="CASCADE"))
     role: Mapped[str] = mapped_column(String(16))  # user | assistant
     content: Mapped[str] = mapped_column(Text)
+    created_at: Mapped[datetime] = mapped_column(UTCDateTime, default=utcnow)
+
+
+class MediaFile(Base):
+    """Rasmlar bazada (MEDIA_STORAGE=db): ovqat rasmlari va ratsion taomlari fotolari."""
+
+    __tablename__ = "media_files"
+
+    key: Mapped[str] = mapped_column(String(96), primary_key=True)  # meals/<uuid>.jpg | dishes/<hash>.jpg
+    content: Mapped[bytes] = mapped_column(LargeBinary)
+    content_type: Mapped[str] = mapped_column(String(32), default="image/jpeg")
+    meta: Mapped[Optional[str]] = mapped_column(Text, nullable=True)  # muallif / litsenziya (JSON)
     created_at: Mapped[datetime] = mapped_column(UTCDateTime, default=utcnow)

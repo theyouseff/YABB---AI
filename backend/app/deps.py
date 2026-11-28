@@ -24,6 +24,10 @@ def get_images(request: Request):
     return request.app.state.images
 
 
+def get_store(request: Request):
+    return request.app.state.store
+
+
 def get_scheduler(request: Request):
     return request.app.state.scheduler
 

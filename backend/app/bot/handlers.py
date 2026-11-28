@@ -129,7 +129,8 @@ async def cmd_goal(message: Message, command: CommandObject, state: FSMContext,
 # ---------- Rasm ----------
 
 async def _handle_image(message: Message, bot: Bot, file_id_obj, state: FSMContext,
-                        sessionmaker: async_sessionmaker, chain: FoodRecognizerChain, settings: Settings):
+                        sessionmaker: async_sessionmaker, chain: FoodRecognizerChain, settings: Settings,
+                        images=None):
     await state.clear()
     status_msg = await message.answer(texts.ANALYZING)
     await bot.send_chat_action(message.chat.id, ChatAction.TYPING)
@@ -139,7 +140,8 @@ async def _handle_image(message: Message, bot: Bot, file_id_obj, state: FSMConte
     async with sessionmaker() as session:
         user = await _user(session, message.from_user, settings)
         try:
-            rr = await recognize_and_save(session, chain, settings, user, raw)
+            rr = await recognize_and_save(session, chain, settings, user, raw,
+                                          store=images.store if images is not None else None)
         except (LimitReached, AIUnavailable) as e:
             await status_msg.edit_text(f"⚠️ {e}")
             return
@@ -161,16 +163,16 @@ async def _handle_image(message: Message, bot: Bot, file_id_obj, state: FSMConte
 
 
 async def on_photo(message: Message, bot: Bot, state: FSMContext, sessionmaker: async_sessionmaker,
-                   chain: FoodRecognizerChain, settings: Settings):
-    await _handle_image(message, bot, message.photo[-1], state, sessionmaker, chain, settings)
+                   chain: FoodRecognizerChain, settings: Settings, images=None):
+    await _handle_image(message, bot, message.photo[-1], state, sessionmaker, chain, settings, images)
 
 
 async def on_image_document(message: Message, bot: Bot, state: FSMContext, sessionmaker: async_sessionmaker,
-                            chain: FoodRecognizerChain, settings: Settings):
+                            chain: FoodRecognizerChain, settings: Settings, images=None):
     if (message.document.file_size or 0) > settings.max_upload_mb * 1024 * 1024:
         await message.answer("⚠️ Rasm juda katta. Oddiy rasm sifatida yuboring.")
         return
-    await _handle_image(message, bot, message.document, state, sessionmaker, chain, settings)
+    await _handle_image(message, bot, message.document, state, sessionmaker, chain, settings, images)
 
 
 # ---------- Tahrirlash / o'chirish ----------

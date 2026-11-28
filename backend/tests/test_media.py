@@ -168,7 +168,7 @@ async def test_missed_dish_not_searched_again(tmp_path):
             if not w.is_pending("dishes/m.jpg"):
                 break
         await w.stop()
-    assert not w.is_pending("dishes/m.jpg") and (tmp_path / "dishes/m.miss").exists()
+    assert not w.is_pending("dishes/m.jpg") and w._missed_recently("dishes/m.jpg")
     w.enqueue("dishes/m.jpg", "plov")  # bir necha soat ichida qayta qidirilmaydi
     assert w.queue.qsize() == 0
 
@@ -322,4 +322,46 @@ async def test_ai_generates_image_when_no_photo_found(tmp_path):
     assert seen and "homemade" in seen[0] and "yogurt" in seen[0]
     assert Image.open(tmp_path / "dishes/g.jpg").size == (900, 600)
     assert w.credit("dishes/g.jpg")["source"] == "ai"
-    assert not (tmp_path / "dishes/g.miss").exists()
+    assert not w._missed_recently("dishes/g.jpg")
+
+
+# ---------- Rasmlar bazada (MEDIA_STORAGE=db, Render uchun) ----------
+
+@pytest.mark.asyncio
+async def test_meal_photo_stored_in_database(make_client, tmp_path):  # noqa: F811
+    c = await make_client(media_storage="db")
+    r = await c.post("/api/recognize", files={"photo": ("a.jpg", jpeg_bytes(), "image/jpeg")}, headers=auth())
+    assert r.status_code == 200, r.text
+    url = r.json()["saved_meals"][0]["photo_url"]
+    assert not (tmp_path / "media" / url.removeprefix("/media/")).exists()  # diskda emas
+    got = await c.get(url)
+    assert got.status_code == 200 and got.headers["content-type"] == "image/jpeg"
+    assert Image.open(io.BytesIO(got.content)).format == "JPEG"
+    assert "max-age" in got.headers["cache-control"]
+
+
+@pytest.mark.asyncio
+async def test_media_route_rejects_bad_paths(make_client):  # noqa: F811
+    c = await make_client()
+    for bad in ["/media/../../etc/passwd", "/media/meals/x.png", "/media/other/abc.jpg", "/media/meals/nope.jpg"]:
+        assert (await c.get(bad)).status_code == 404
+
+
+@pytest.mark.asyncio
+async def test_db_store_survives_restart(tmp_path):
+    from app.storage import MediaStore
+
+    engine = make_engine(f"sqlite+aiosqlite:///{tmp_path}/m.db")
+    async with engine.begin() as conn:
+        await conn.run_sync(Base.metadata.create_all)
+    sm = make_sessionmaker(engine)
+    a = MediaStore(None, sm, use_db=True)
+    await a.start()
+    await a.put("dishes/abc.jpg", b"jpeg", {"creator": "X", "license": "CC BY"})
+    await a.put("meals/m1.jpg", b"meal")
+    b = MediaStore(None, sm, use_db=True)  # server qayta ishga tushdi
+    await b.start()
+    assert b.exists("dishes/abc.jpg") and b.meta("dishes/abc.jpg")["creator"] == "X"
+    assert await b.read("meals/m1.jpg") == b"meal"
+    assert await b.read("meals/none.jpg") is None
+    await engine.dispose()

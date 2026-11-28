@@ -1,69 +1,72 @@
 # Serverga joylash (24/7)
 
-Bot va API **Oracle Cloud**ning bepul serverida (Docker: PostgreSQL + backend + Caddy HTTPS) ishlaydi.
-Mini App esa **Vercel**da turadi (GitHub'dan avtomatik yangilanadi).
+Ikki yo'l bor. Kod ikkalasiga ham tayyor.
 
-```
-Telegram ──webhook──▶ https://<IP>.sslip.io  (Oracle: Caddy → backend → PostgreSQL, rasmlar diskda)
-Mini App (https://<loyiha>.vercel.app) ──API──▶ https://<IP>.sslip.io/api
-```
+| | A. Render + Neon (bepul, kartasiz) | B. O'z serveringiz (VPS / Oracle / Google) |
+|---|---|---|
+| Narx | 0$ | 0–5$/oy (karta yoki to'lov kerak) |
+| Server | 512 MB, kuchsizroq | 1 GB+ |
+| Rasmlar | bazada (`MEDIA_STORAGE=db`) | diskda |
+| Fayl | [`render.yaml`](render.yaml) | [`deploy/`](deploy/) (Docker Compose + Caddy) |
 
-## 1. Oracle Cloud serveri (bir marta)
+Mini App ikkala holatda ham **Vercel**da: https://yabb-ai.vercel.app (`frontend/`, GitHub'dan avtomatik yangilanadi).
 
-1. https://cloud.oracle.com → **Sign up** (Always Free). Karta faqat shaxsni tasdiqlash uchun so'raladi,
-   bepul resurslar uchun pul yechilmaydi.
-2. **Compute → Instances → Create instance**:
-   - Image: **Ubuntu 24.04** (yoki 22.04)
-   - Shape: **VM.Standard.A1.Flex** (Ampere, 1–4 OCPU, 6–24 GB RAM — bepul).
-     Agar "Out of capacity" desa — **VM.Standard.E2.1.Micro** (1 GB, ham bepul).
-   - **Add SSH keys → Generate a key pair → Save private key** (fayl `ssh-key-....key` yuklanadi).
-   - **Create**. Bir-ikki daqiqada **Public IP address** chiqadi.
-3. Portlarni ochish: instance sahifasida **Subnet → Default Security List → Add Ingress Rules**:
-   - Source CIDR `0.0.0.0/0`, TCP, Destination port **80**
-   - Source CIDR `0.0.0.0/0`, TCP, Destination port **443**
+---
 
-## 2. Backend'ni serverga joylash (noutbukdan, bitta buyruq)
+## A. Render + Neon (hozirgi tanlov)
 
-```bash
-chmod 600 ~/Downloads/ssh-key-*.key
-SSH_KEY=~/Downloads/ssh-key-XXXX.key ./deploy/deploy.sh ubuntu@SERVER_IP https://LOYIHA.vercel.app
-```
+### 1. Neon — bepul PostgreSQL
+1. https://console.neon.tech → **Sign up with GitHub**.
+2. **Create project**: nom `yabb-ai`, Postgres versiyasi 16/17, region **AWS Europe Central 1 (Frankfurt)**.
+3. **Connect** tugmasi → **Connection pooling** ni **o'chiring** (Direct connection) → manzilni nusxalang:
+   `postgresql://...@ep-....eu-central-1.aws.neon.tech/neondb?sslmode=require`
 
-Skript o'zi:
-- `.env` dagi kalitlardan `deploy/.env` yasaydi (Postgres paroli tasodifiy, domen `IP.sslip.io`);
-- serverga Docker o'rnatadi, 80/443 portlarni ochadi, swap qo'shadi;
-- `docker compose up -d --build` — baza sxemasi avtomatik yangilanadi, HTTPS avtomatik olinadi;
-- oxirida `https://<IP>.sslip.io/api/health` ni tekshiradi.
+### 2. Render — backend + bot
+1. https://dashboard.render.com → **Sign up with GitHub** (karta so'ralmaydi).
+2. **New → Blueprint** → `theyouseff/YABB---AI` repo → Render `render.yaml` ni o'qiydi.
+3. Maxfiy qiymatlarni kiriting: `DATABASE_URL` (Neon), `BOT_TOKEN`, `GEMINI_API_KEY`, `GROQ_API_KEY`,
+   `OPENROUTER_API_KEY` (`PEXELS_API_KEY` — ixtiyoriy, bo'sh qoldirsa bo'ladi).
+4. **Apply**. Build ~5 daqiqa. Tayyor manzil: `https://yabb-ai-api.onrender.com`
+   (`/api/health` → `{"ok":true}`).
 
-Kod o'zgarganda — **xuddi shu buyruqni** qayta ishga tushiring.
+Ishga tushganda server o'zi: baza jadvallarini yaratadi, Telegram webhook'ini o'rnatadi, bot menyusiga
+**Ilova** tugmasini qo'yadi.
 
-## 3. Mini App — Vercel
+### 3. Vercel — backend manzilini ulash
+Vercel → `yabb-ai` → **Settings → Environment Variables**: `VITE_API_URL` = `https://yabb-ai-api.onrender.com`
+→ **Deployments → Redeploy**.
 
-1. Kod GitHub'da bo'lishi kerak (private repo bo'lishi mumkin).
-2. https://vercel.com → **Add New → Project → Import** shu repo.
-3. **Root Directory: `frontend`** (Framework: Vite avtomatik aniqlanadi).
-4. **Environment Variables**: `VITE_API_URL` = `https://<IP>.sslip.io` (2-qadam oxirida chiqqan manzil).
-5. **Deploy** → `https://LOYIHA.vercel.app` manzil chiqadi.
-6. Agar bu manzil 2-qadamda berilganidan boshqacha bo'lsa — 2-qadamni yangi manzil bilan qayta ishga tushiring
-   (bot tugmasi va CORS shu manzilga sozlanadi).
+### 4. Uxlab qolmasligi uchun — cron-job.org
+Render bepul serveri 15 daqiqa so'rov kelmasa uxlaydi (keyingi javob ~1 daqiqa kechikadi).
+https://cron-job.org → bepul ro'yxatdan o'tish → **Create cronjob**:
+URL `https://yabb-ai-api.onrender.com/api/health`, har **10 daqiqada**.
 
-## 4. Telegram
-
-Backend ishga tushganda o'zi: webhook'ni o'rnatadi, buyruqlar ro'yxatini va **"Ilovani ochish"** menyu tugmasini
-(`WEBAPP_URL`) sozlaydi. Qo'shimcha: @BotFather → `/mybots` → bot → **Bot Settings → Configure Mini App** →
-Vercel manzili (ixtiyoriy, `t.me/bot/app` havolasi uchun).
+### Cheklovlar (bepul tarif)
+- Render: 512 MB RAM, oyiga 750 soat (bitta server 24/7 ga yetadi).
+- Neon: 0.5 GB baza. Ovqat rasmi ~30 KB, taom rasmi ~80 KB → bir necha o'n foydalanuvchiga bir necha oy.
+- Kod `main` ga push qilinsa — Render va Vercel o'zi yangilanadi.
 
 ⚠️ Server ishga tushgach noutbukda `BOT_MODE=polling` bilan **ishga tushirmang**: polling serverning
-webhook'ini o'chirib qo'yadi va bot noutbukka "ko'chib" ketadi. Lokal sinov uchun `BOT_MODE=off`
-(yoki boshqa test bot tokeni) ishlating. Adashib ishga tushirsangiz — `deploy.sh` ni qayta ishga tushiring.
+webhook'ini o'chirib qo'yadi. Lokal sinov uchun `BOT_MODE=off`. Adashib ishga tushirsangiz — Render'da
+**Manual Deploy → Restart** qiling (webhook qayta o'rnatiladi).
 
-## Kundalik ishlar
+---
+
+## B. O'z serveringiz (Docker)
+
+Ubuntu server (Oracle Always Free, Google e2-micro, istalgan VPS), 80/443 portlar ochiq:
 
 ```bash
-# Loglar
+SSH_KEY=~/Downloads/ssh-key.key ./deploy/deploy.sh ubuntu@SERVER_IP https://yabb-ai.vercel.app
+```
+
+Skript: `.env` dan `deploy/.env` yasaydi (Postgres paroli tasodifiy, domen `IP.sslip.io`), Docker o'rnatadi,
+portlarni ochadi, swap qo'shadi, `docker compose up -d --build` qiladi va `https://<IP>.sslip.io/api/health` ni
+tekshiradi. Keyin Vercel'da `VITE_API_URL=https://<IP>.sslip.io`.
+
+```bash
+# Loglar / qayta ishga tushirish / baza zaxirasi
 ssh -i KEY ubuntu@IP 'cd kaloriya/deploy && sudo docker compose logs -f --tail=100 app'
-# Qayta ishga tushirish
 ssh -i KEY ubuntu@IP 'cd kaloriya/deploy && sudo docker compose restart app'
-# Baza zaxirasi (noutbukka)
 ssh -i KEY ubuntu@IP 'cd kaloriya/deploy && sudo docker compose exec -T db pg_dump -U kaloriya kaloriya' > backup.sql
 ```

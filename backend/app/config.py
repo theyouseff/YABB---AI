@@ -58,12 +58,26 @@ class Settings(BaseSettings):
 
     # Rasmlar (ovqat rasmlari, ratsion taomlari) saqlanadigan papka. Bo'sh bo'lsa backend/media
     media_dir: str = ""
+    # disk — rasmlar papkada (lokal, VPS); db — bazada (Render kabi vaqtinchalik diskli hosting)
+    media_storage: str = "disk"
+    # Render avtomatik beradi (https://<nom>.onrender.com) — webhook manzili berilmasa shu ishlatiladi
+    render_external_url: str = ""
     # Ratsion taomlari uchun haqiqiy fotolar: Openverse + Wikimedia (kalitsiz). Pexels kaliti bo'lsa —
     # u ham qo'shiladi (professional fotolar). Eng mosini AI tanlaydi.
     pexels_api_key: str = ""
     dish_images: bool = True
     # Fon vazifalari: ratsionni tunda oldindan tuzish, rasmlarni tayyorlash (testlarda o'chiriladi)
     background_jobs: bool = True
+    # Ratsionlar necha daqiqada bir tekshiriladi (Neon bepul bazasi bo'sh vaqtda "uxlashi" uchun 60 yetarli)
+    plan_check_minutes: int = 15
+
+    @property
+    def media_in_db(self) -> bool:
+        return self.media_storage.lower() == "db"
+
+    @property
+    def public_base_url(self) -> str:
+        return (self.webhook_base_url or self.render_external_url).rstrip("/")
 
     @property
     def media_path(self) -> Path:

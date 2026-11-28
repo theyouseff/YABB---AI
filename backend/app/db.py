@@ -39,7 +39,8 @@ class Base(DeclarativeBase):
 def make_engine(url: str) -> AsyncEngine:
     kwargs = {}
     if not url.startswith("sqlite"):
-        kwargs.update(pool_pre_ping=True, pool_size=5, max_overflow=5)
+        # pre_ping + recycle: Neon kabi "uxlaydigan" bazada uzilgan ulanishlar qayta ochiladi
+        kwargs.update(pool_pre_ping=True, pool_recycle=240, pool_size=3, max_overflow=4)
     return create_async_engine(url, **kwargs)
 
 

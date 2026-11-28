@@ -74,9 +74,5 @@ Brauzerda Telegram'siz sinash: backend'ni `APP_ENV=dev DEV_USER_ID=<telegram_id>
 
 ## Serverga joylash (24/7)
 
-Backend + bot — Oracle Cloud bepul serverida (Docker: PostgreSQL + Caddy HTTPS), Mini App — Vercel'da.
-Batafsil qadamlar: [DEPLOY.md](DEPLOY.md). Qisqasi:
-
-```bash
-SSH_KEY=~/Downloads/ssh-key.key ./deploy/deploy.sh ubuntu@SERVER_IP https://LOYIHA.vercel.app
-```
+Mini App — Vercel'da (https://yabb-ai.vercel.app). Backend + bot — **Render + Neon** (bepul, `render.yaml`,
+rasmlar bazada) yoki o'z serveringizda (Docker Compose + Caddy, `deploy/`). Batafsil: [DEPLOY.md](DEPLOY.md).

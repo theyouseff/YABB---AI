@@ -5,7 +5,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from ..ai import FoodRecognizerChain
 from ..config import Settings
-from ..deps import get_chain, get_current_user, get_session, get_settings_dep
+from ..deps import get_chain, get_current_user, get_session, get_settings_dep, get_store
 from ..models import User
 from ..schemas import MealOut, NutritionOut, RecognizedItem, RecognizeOut
 from ..services import AIUnavailable, BadImage, LimitReached, TooLarge, recognize_and_save
@@ -21,10 +21,11 @@ async def recognize(
     session: AsyncSession = Depends(get_session),
     chain: FoodRecognizerChain = Depends(get_chain),
     settings: Settings = Depends(get_settings_dep),
+    store=Depends(get_store),
 ):
     raw = await photo.read(settings.max_upload_mb * 1024 * 1024 + 1)
     try:
-        rr = await recognize_and_save(session, chain, settings, user, raw, auto_save=auto_save)
+        rr = await recognize_and_save(session, chain, settings, user, raw, auto_save=auto_save, store=store)
     except LimitReached as e:
         raise HTTPException(status.HTTP_429_TOO_MANY_REQUESTS, str(e))
     except TooLarge as e:

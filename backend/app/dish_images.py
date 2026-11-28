@@ -22,7 +22,8 @@ from typing import Dict, List, Optional, Set
 
 import httpx
 
-from .media import save_dish_image
+from .media import dish_image_bytes
+from .storage import MediaStore
 from urllib.parse import quote
 
 log = logging.getLogger(__name__)
@@ -117,41 +118,33 @@ def _clean(text: str) -> str:
 
 
 class DishImageWorker:
-    def __init__(self, media_root: Path, http: httpx.AsyncClient, pexels_key: str = "", enabled: bool = True,
+    def __init__(self, store: "MediaStore | Path", http: httpx.AsyncClient, pexels_key: str = "", enabled: bool = True,
                  chain=None):
-        self.media_root = media_root
+        self.store = store if isinstance(store, MediaStore) else MediaStore(Path(store))
         self.http = http
         self.pexels_key = pexels_key
         self.enabled = enabled
         self.chain = chain  # FoodRecognizerChain — eng mos fotoni tanlash uchun
         self.queue: "asyncio.Queue[DishRequest]" = asyncio.Queue()
         self.pending: Set[str] = set()
+        self.misses: Dict[str, float] = {}  # topilmagan taomlar: rel → vaqt (qayta-qayta qidirmaslik uchun)
         self._task: Optional[asyncio.Task] = None
 
     # ---------- Navbat ----------
     def exists(self, rel: str) -> bool:
-        return (self.media_root / rel).exists()
+        return self.store.exists(rel)
 
     def credit(self, rel: str) -> Optional[Dict[str, str]]:
-        path = (self.media_root / rel).with_suffix(".json")
-        try:
-            return json.loads(path.read_text())
-        except (OSError, ValueError):
-            return None
+        return self.store.meta(rel)
 
     def is_pending(self, rel: str) -> bool:
         return rel in self.pending
 
     def _missed_recently(self, rel: str) -> bool:
-        try:
-            return time.time() - (self.media_root / rel).with_suffix(".miss").stat().st_mtime < MISS_TTL
-        except OSError:
-            return False
+        return time.time() - self.misses.get(rel, 0) < MISS_TTL
 
     def _mark_miss(self, rel: str) -> None:
-        path = (self.media_root / rel).with_suffix(".miss")
-        path.parent.mkdir(parents=True, exist_ok=True)
-        path.write_text(str(int(time.time())))
+        self.misses[rel] = time.time()
 
     def enqueue(self, rel: str, query: str, title: str = "", ingredients: str = "") -> None:
         if (not self.enabled or not query or rel in self.pending or self.exists(rel)
@@ -351,11 +344,10 @@ class DishImageWorker:
             log.warning("AI rasm yarata olmadi: HTTP %s", r.status_code)
             return False
         try:
-            await asyncio.to_thread(save_dish_image, self.media_root, req.rel, r.content, GEN_LOGO_CROP)
+            data = await asyncio.to_thread(dish_image_bytes, r.content, GEN_LOGO_CROP)
         except OSError:
             return False
-        credit = {"title": dish, "source": "ai", "creator": "", "license": "", "page_url": ""}
-        (self.media_root / req.rel).with_suffix(".json").write_text(json.dumps(credit, ensure_ascii=False))
+        await self.store.put(req.rel, data, {"title": dish, "source": "ai", "creator": "", "license": "", "page_url": ""})
         return True
 
     async def _describe(self, req: DishRequest) -> str:
@@ -396,11 +388,11 @@ class DishImageWorker:
         if not raw:
             return False
         try:
-            await asyncio.to_thread(save_dish_image, self.media_root, rel, raw)
+            data = await asyncio.to_thread(dish_image_bytes, raw)
         except OSError:
             return False
         credit = {k: v for k, v in asdict(cand).items() if k in ("title", "source", "creator", "license", "page_url")}
-        (self.media_root / rel).with_suffix(".json").write_text(json.dumps(credit, ensure_ascii=False))
+        await self.store.put(rel, data, credit)
         return True
 
 
