@@ -11,7 +11,7 @@ from __future__ import annotations
 import logging
 import re
 from datetime import timedelta
-from typing import Any, Dict, Optional
+from typing import Any, Dict, List, Optional
 
 import httpx
 from pydantic import BaseModel, Field, field_validator
@@ -131,6 +131,7 @@ LABEL_USER_PROMPT = "Read the nutrition label on this photo and return the JSON.
 
 class LabelResult(BaseModel):
     is_food: bool = True
+    found: bool = True
     estimated: bool = False
     name: str = ""
     brand: Optional[str] = None
@@ -176,4 +177,87 @@ async def save_label(session: AsyncSession, code: str, label: LabelResult, user_
     row.created_by = user_id
     row.updated_at = utcnow()
     await session.commit()
+    return row
+
+
+# ---------- Bazada yo'q: AI internetdan qidiradi (Groq browser_search) ----------
+
+GROQ_URL = "https://api.groq.com/openai/v1/chat/completions"
+SEARCH_SYSTEM_PROMPT = (
+    "You identify packaged food products by barcode. Search the web for the exact barcode number, open the most "
+    "relevant result (online shops, barcode databases, manufacturer site) and read the product name and the "
+    "nutrition facts per 100 g (or 100 ml). Only report a product if a page really mentions this exact barcode. "
+    "Then answer with ONLY one JSON object, no other text.")
+
+
+def search_user_prompt(code: str) -> str:
+    return (f'Barcode: {code}\nJSON: {{"found": true, "name": "...", "brand": "...", "kcal_100g": 0, '
+            f'"protein_100g": 0, "fat_100g": 0, "carbs_100g": 0, "package_g": null, '
+            f'"nutrition_from": "page|typical", "url": "..."}}\n'
+            'nutrition_from = "page" if the numbers were on a web page, "typical" if you only found the product '
+            'name and estimated the values. If no page mentions this exact barcode: {"found": false}')
+
+
+async def web_search(client: httpx.AsyncClient, api_key: str, models: List[str], code: str) -> Optional[LabelResult]:
+    """Groq modeli internetdan shtrix kodni qidiradi. Topilmasa yoki limit bo'lsa — None.
+    Natija: estimated=True — qiymatlar sahifadan emas, nom bo'yicha taxmin."""
+    if not api_key:
+        return None
+    for model in models:
+        try:
+            resp = await client.post(GROQ_URL, headers={"Authorization": f"Bearer {api_key}"}, timeout=httpx.Timeout(40, connect=8),
+                                     json={"model": model, "temperature": 0.2, "reasoning_effort": "low",
+                                           "tools": [{"type": "browser_search"}], "tool_choice": "required",
+                                           "messages": [{"role": "system", "content": SEARCH_SYSTEM_PROMPT},
+                                                        {"role": "user", "content": search_user_prompt(code)}]})
+            if resp.status_code == 429:  # daqiqalik token limiti — keyingi model
+                log.warning("Shtrix kod qidiruvi %s: limit", model)
+                continue
+            resp.raise_for_status()
+            text = resp.json()["choices"][0]["message"].get("content") or ""
+            from .ai.base import _extract_json
+            data = _extract_json(text)
+        except (httpx.HTTPError, ValueError, KeyError, IndexError) as e:
+            log.warning("Shtrix kod qidiruvi %s %s: %r", model, code, e)
+            continue
+        if not data.get("found"):
+            return None
+        try:
+            result = LabelResult.model_validate({**data, "estimated": data.get("nutrition_from") != "page"})
+        except Exception:
+            return None
+        if result.name and result.kcal_100g > 0:
+            return result
+        return None
+    return None
+
+
+# ---------- Bazada yo'q: AI qadoq rasmidan taniydi ----------
+
+PHOTO_SYSTEM_PROMPT = """You identify a packaged food product from a photo of its package (taken while scanning
+its barcode). Read the brand, product name, flavour, fat %, and net weight printed on the package.
+- If a nutrition facts table is readable, copy its values PER 100 g / 100 ml (convert from per-serving or kJ if needed)
+  and set "estimated": false.
+- Otherwise give typical values per 100 g for exactly this kind of product and set "estimated": true.
+- If you cannot tell what product it is, set "found": false.
+Respond with ONLY JSON:
+{"found": true, "estimated": true, "name": "Kefir 2.5%", "brand": "Musaffo", "kcal_100g": 53, "protein_100g": 2.9,
+ "fat_100g": 2.5, "carbs_100g": 4, "package_g": 900}"""
+
+PHOTO_USER_PROMPT = "Barcode {code}. Identify this product from the photo and return the JSON."
+
+
+def parse_photo(text: str) -> LabelResult:
+    result = parse_label(text)
+    if not result.found:
+        result.is_food = False
+    return result
+
+
+async def save_found(session: AsyncSession, code: str, found: LabelResult, user_id: int, source: str) -> BarcodeProduct:
+    """AI topgan mahsulotni bazaga yozadi. source: web (internetdan) | label | guess (taxmin)."""
+    row = await save_label(session, code, found, user_id)
+    if not found.estimated:
+        row.source = source
+        await session.commit()
     return row

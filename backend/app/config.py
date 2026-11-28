@@ -46,6 +46,8 @@ class Settings(BaseSettings):
 
     groq_api_key: str = ""
     groq_model: str = "qwen/qwen3.8-27b"
+    # Shtrix kodni internetdan qidiradigan modellar (Groq'ning browser_search vositasi bilan, bepul)
+    barcode_search_models: str = "openai/gpt-oss-120b,openai/gpt-oss-20b"
 
     openrouter_api_key: str = ""
     openrouter_model: str = "openrouter/free"
@@ -135,6 +137,10 @@ class Settings(BaseSettings):
             return secret
         seed = secret or f"webhook:{self.bot_token}"  # berilmagan bo'lsa bot tokenidan
         return hashlib.sha256(seed.encode()).hexdigest()[:48]
+
+    @property
+    def barcode_search_model_list(self) -> List[str]:
+        return [m.strip() for m in self.barcode_search_models.split(",") if m.strip()]
 
     @property
     def fast_plan_model_list(self) -> List[str]:

@@ -147,8 +147,8 @@ export interface BarcodeProduct {
   package_g: number | null;
   serving_g: number | null;
   image_url: string | null;
-  /** off — Open Food Facts; label — yorliqdan o'qilgan; guess — AI taxmini */
-  source: "off" | "label" | "guess";
+  /** off — Open Food Facts; label — yorliqdan o'qilgan; web — AI internetdan topgan; guess — AI taxmini */
+  source: "off" | "label" | "web" | "guess";
   suggested_grams: number;
 }
 

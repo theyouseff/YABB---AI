@@ -12,7 +12,7 @@ const errText = (e: unknown, fallback: string) => (e instanceof ApiError ? e.mes
  *  barcode — shtrix kod orqali qo'shilganda (preview bo'lsa — yorliq rasmi) */
 type Base = { preview: string | null; text?: string; barcode?: string };
 export type AnalyzeState =
-  | (Base & { stage: "loading"; hint?: string })
+  | (Base & { stage: "loading"; hint?: string; searching?: boolean })
   | (Base & { stage: "confirm"; result: RecognizeResult })
   | (Base & { stage: "done"; result: RecognizeResult })
   | (Base & { stage: "error"; message: string })
@@ -59,15 +59,17 @@ export function AnalyzeSheet({
   onPhoto?: () => void;
 }) {
   const isLabel = !!state.barcode && !!state.preview && state.stage === "loading";
+  const searching = state.stage === "loading" && !!state.searching;
   const loadingTitle = state.barcode
-    ? isLabel ? "Yorliq o'qilmoqda…" : "Mahsulot qidirilmoqda…"
+    ? isLabel ? "Yorliq o'qilmoqda…" : searching ? "AI internetdan qidirmoqda…" : "Mahsulot qidirilmoqda…"
     : state.preview ? "Ovqat tahlil qilinmoqda…" : "Kaloriya hisoblanmoqda…";
-  const loadingHint = state.barcode && !isLabel ? "Odatda 1–2 soniya"
+  const loadingHint = searching ? "Bazada yo'q ekan — AI internet va qadoq rasmi bo'yicha topadi, 5–20 soniya"
+    : state.barcode && !isLabel ? "Odatda 1–2 soniya"
     : state.preview ? "Odatda 3–8 soniya" : "Odatda 2–4 soniya";
   return (
     <Sheet onClose={onClose}>
       {state.stage === "confirm" && (
-        <ConfirmGrams state={state} onConfirm={onConfirm} onCancel={onClose} onReanalyze={onReanalyze} />
+        <ConfirmGrams state={state} onConfirm={onConfirm} onCancel={onClose} onReanalyze={onReanalyze} onLabel={onLabel} />
       )}
       {state.stage === "loading" && (
         <div className="analyzing">
@@ -552,11 +554,12 @@ type Row = { item: RecognizedItem; grams: string; removed: boolean };
 const LOW_CONFIDENCE = 0.6;
 const HINT_EXAMPLES = ["bu manti", "6 ta", "yog'siz", "yarim porsiya", "tovuq go'shti"];
 
-function ConfirmGrams({ state, onConfirm, onCancel, onReanalyze }: {
+function ConfirmGrams({ state, onConfirm, onCancel, onReanalyze, onLabel }: {
   state: Extract<AnalyzeState, { stage: "confirm" }>;
   onConfirm: (items: MealCreate[]) => Promise<void>;
   onCancel: () => void;
   onReanalyze?: (hint: string) => void;
+  onLabel?: (code: string) => void;
 }) {
   const [fixOpen, setFixOpen] = useState(false);
   const [hint, setHint] = useState("");
@@ -589,8 +592,10 @@ function ConfirmGrams({ state, onConfirm, onCancel, onReanalyze }: {
       <h2>Qancha yedingiz?</h2>
       <p className="hint">{state.barcode
         ? state.result.provider === "guess"
-          ? "Yorliq o'qilmadi — qiymatlar AI taxmini. Grammni kiriting."
-          : "Qiymatlar qadoqdagi ma'lumotdan. Necha gramm (ml) yedingiz?"
+          ? "AI mahsulotni tanidi, qiymatlar taxminiy. Aniqroq bo'lishi uchun yorliqni rasmga olish mumkin."
+          : state.result.provider === "web"
+            ? "AI internetdan topdi — qiymatlarni qadoqdagi bilan solishtirib ko'ring."
+            : "Qiymatlar qadoqdagi ma'lumotdan. Necha gramm (ml) yedingiz?"
         : "AI taxminini yozib qo'ydi — kerak bo'lsa grammni to'g'rilang."}</p>
       {rows.map((r, i) => r.removed ? null : (
         <div className="confirm-item" key={i}>
@@ -650,6 +655,11 @@ function ConfirmGrams({ state, onConfirm, onCancel, onReanalyze }: {
           Noto'g'ri aniqlandimi? Izoh yozing
         </button>
       ))}
+      {state.barcode && (state.result.provider === "guess" || state.result.provider === "web") && onLabel && (
+        <button className="confirm-fix-link" onClick={() => { haptic.tap(); onLabel(state.barcode!); }}>
+          Aniqroq: yorliqni rasmga olish
+        </button>
+      )}
       <button className="btn" disabled={busy || active.length === 0} onClick={save}>
         {busy ? "Saqlanmoqda…" : `Saqlash · +${n0(total)} kkal`}
       </button>

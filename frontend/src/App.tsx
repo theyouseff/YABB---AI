@@ -126,11 +126,19 @@ export default function App() {
   }
 
   /** Shtrix kod: mahsulot bazadan → "Qancha yedingiz?" (topilmasa — yorliqni rasmga olish taklifi) */
-  async function lookupBarcode(code: string) {
+  async function lookupBarcode(code: string, frame?: Blob) {
     setCameraOpen(false);
     setAnalyze({ stage: "loading", preview: null, barcode: code });
     try {
-      const p = await api.barcode(code);
+      let p: BarcodeProduct;
+      try {
+        p = await api.barcode(code);
+      } catch (err) {
+        if (!(err instanceof ApiError && err.status === 404)) throw err;
+        // Bazada yo'q — AI internetdan qidiradi va qadoq rasmidan taniydi
+        setAnalyze({ stage: "loading", preview: null, barcode: code, searching: true });
+        p = await api.barcodeIdentify(code, frame);
+      }
       haptic.tap();
       setAnalyze({ stage: "confirm", preview: p.image_url, barcode: code, result: productResult(p) });
     } catch (err) {
@@ -174,7 +182,7 @@ export default function App() {
       is_food: true,
       items: [{
         name: withBrand(p.name, p.brand),
-        name_en: null, confidence: p.source === "guess" ? 0.5 : 1,
+        name_en: null, confidence: p.source === "guess" ? 0.5 : p.source === "web" ? 0.8 : 1,
         kcal_100g: p.kcal_100g, protein_100g: p.protein_100g, fat_100g: p.fat_100g, carbs_100g: p.carbs_100g,
         suggested_grams: grams,
       }],

@@ -8,6 +8,7 @@ from pydantic import BaseModel
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from ..ai import AllProvidersFailed, FoodRecognizerChain
+from .. import barcode as bc
 from ..barcode import LABEL_SYSTEM_PROMPT, LABEL_USER_PROMPT, lookup, parse_label, save_label, valid_code
 from ..config import Settings
 from ..deps import get_chain, get_current_user, get_session, get_settings_dep
@@ -29,7 +30,7 @@ class BarcodeOut(BaseModel):
     package_g: Optional[float] = None
     serving_g: Optional[float] = None
     image_url: Optional[str] = None
-    source: str  # off | label | guess
+    source: str  # off | label | web | guess
     suggested_grams: float  # "Qancha yedingiz?" uchun: porsiya, kichik qadoq yoki 100 g
 
 
@@ -104,3 +105,64 @@ async def read_label(
         raise HTTPException(status.HTTP_422_UNPROCESSABLE_ENTITY,
                             "Yorliqdagi qiymatlarni o'qib bo'lmadi. Ozuqaviy qiymat jadvalini yaqindan, yorug'da oling.")
     return _out(await save_label(session, code, label, user.id))
+
+
+@router.post("/{code}/identify", response_model=BarcodeOut)
+async def identify(
+    code: str,
+    request: Request,
+    photo: Optional[UploadFile] = File(default=None),
+    user: User = Depends(get_current_user),
+    session: AsyncSession = Depends(get_session),
+    chain: FoodRecognizerChain = Depends(get_chain),
+    settings: Settings = Depends(get_settings_dep),
+):
+    """Bazada yo'q mahsulot: 1) AI internetdan shtrix kodni qidiradi (Groq browser_search);
+    2) topilmasa — skanerlash paytidagi qadoq rasmidan AI taniydi. Natija bazaga yoziladi (hamma uchun).
+    Hech biri topa olmasa — 404 (ilova yorliqni rasmga olishni taklif qiladi)."""
+    code = _check(code)
+    if await used_today(session, user.id) >= settings.daily_ai_limit:
+        raise HTTPException(status.HTTP_429_TOO_MANY_REQUESTS,
+                            f"Bugungi AI limiti tugadi ({settings.daily_ai_limit} ta). Ertaga yana urinib ko'ring.")
+    image = None
+    if photo is not None:
+        raw = await photo.read(settings.max_upload_mb * 1024 * 1024 + 1)
+        if 0 < len(raw) <= settings.max_upload_mb * 1024 * 1024:
+            try:
+                image, _mime = await asyncio.to_thread(prepare_image, raw)
+            except BadImage:
+                image = None
+
+    # Internet va rasm bir vaqtda — qaysi biri yaxshiroq bo'lsa, o'shani olamiz
+    web_task = asyncio.create_task(
+        bc.web_search(request.app.state.http, settings.groq_api_key, settings.barcode_search_model_list, code))
+    photo_out = None
+    attempts = []
+    if image is not None:
+        try:
+            out = await chain.generate(bc.PHOTO_SYSTEM_PROMPT, bc.PHOTO_USER_PROMPT.format(code=code), bc.parse_photo,
+                                       temperature=0.1, timeout_seconds=40, image=image)
+            photo_out, attempts = out.value, out.attempts
+        except AllProvidersFailed as e:
+            attempts = e.attempts
+    web = await web_task
+
+    for a in attempts:
+        session.add(AILog(user_id=user.id, provider=a.provider, model=a.model, ok=a.ok,
+                          latency_ms=a.latency_ms, error=(a.error or None) and a.error[:1000]))
+    session.add(AILog(user_id=user.id, provider="groq-search", model=",".join(settings.barcode_search_model_list)[:128],
+                      ok=web is not None, latency_ms=0, kind="barcode"))
+    await session.commit()
+
+    photo_ok = photo_out is not None and photo_out.is_food and photo_out.kcal_100g > 0 and photo_out.name
+    # Tartib: internetdagi aniq qiymatlar > rasmdagi o'qilgan jadval > internet nomi bo'yicha taxmin > rasm taxmini
+    candidates = [
+        (web, "web") if web and not web.estimated else None,
+        (photo_out, "label") if photo_ok and not photo_out.estimated else None,
+        (web, "web") if web else None,
+        (photo_out, "label") if photo_ok else None,
+    ]
+    best = next((c for c in candidates if c), None)
+    if best is None:
+        raise HTTPException(status.HTTP_404_NOT_FOUND, "Mahsulot topilmadi")
+    return _out(await bc.save_found(session, code, best[0], user.id, best[1]))

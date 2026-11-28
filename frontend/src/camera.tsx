@@ -21,7 +21,8 @@ export function CameraView({ initialMode = "photo", label, onCapture, onBarcode,
   initialMode?: CameraMode;
   label?: boolean;
   onCapture: (file: File) => void;
-  onBarcode: (code: string) => void;
+  /** frame — skanerlash paytidagi kadr (bazada yo'q mahsulotni AI rasmdan tanishi uchun) */
+  onBarcode: (code: string, frame?: Blob) => void;
   onGallery: () => void;
   onWrite: () => void;
   onClose: () => void;
@@ -77,12 +78,24 @@ export function CameraView({ initialMode = "photo", label, onCapture, onBarcode,
     return () => { bb.offClick(onClose); bb.hide(); };
   }, [onClose]);
 
-  const gotCode = useCallback((code: string) => {
+  const gotCode = useCallback((code: string, frame?: Blob) => {
     if (found.current) return;
     found.current = true;
     haptic.success();
-    onBarcode(code);
+    onBarcode(code, frame);
   }, [onBarcode]);
+
+  /** Hozirgi kadr JPEG ko'rinishida (qadoq rasmi) */
+  const grabFrame = useCallback(() => new Promise<Blob | undefined>((resolve) => {
+    const v = videoRef.current;
+    if (!v || !v.videoWidth) return resolve(undefined);
+    const scale = Math.min(1, 1600 / Math.max(v.videoWidth, v.videoHeight));
+    const canvas = document.createElement("canvas");
+    canvas.width = Math.round(v.videoWidth * scale);
+    canvas.height = Math.round(v.videoHeight * scale);
+    canvas.getContext("2d")!.drawImage(v, 0, 0, canvas.width, canvas.height);
+    canvas.toBlob((b) => resolve(b ?? undefined), "image/jpeg", 0.88);
+  }), []);
 
   // Shtrix kod rejimi: kadrlarni avtomatik tekshirib turish
   useEffect(() => {
@@ -99,7 +112,7 @@ export function CameraView({ initialMode = "photo", label, onCapture, onBarcode,
         try {
           const codes = await detector.detect(v);
           const code = codes.map((c) => c.rawValue).find(isProductCode);
-          if (code && !stop) { gotCode(code); return; }
+          if (code && !stop) { gotCode(code, await grabFrame()); return; }
         } catch { /* kadr tayyor emas — keyingisi */ }
       }
       timer = window.setTimeout(tick, SCAN_EVERY_MS);
@@ -108,7 +121,7 @@ export function CameraView({ initialMode = "photo", label, onCapture, onBarcode,
       .then((d) => { if (!stop) { detector = d; setScanner("ready"); tick(); } })
       .catch(() => { if (!stop) setScanner("failed"); });
     return () => { stop = true; window.clearTimeout(timer); };
-  }, [mode, ready, manual, gotCode]);
+  }, [mode, ready, manual, gotCode, grabFrame]);
 
   async function toggleTorch() {
     const track = streamRef.current?.getVideoTracks()[0];
@@ -157,7 +170,7 @@ export function CameraView({ initialMode = "photo", label, onCapture, onBarcode,
     if (!file) return;
     try {
       const code = await detectInFile(file);
-      if (code) gotCode(code);
+      if (code) gotCode(code, file);
       else { haptic.error(); onError("Rasmda shtrix kod topilmadi"); }
     } catch {
       haptic.error();

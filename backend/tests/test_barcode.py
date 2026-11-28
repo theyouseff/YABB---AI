@@ -114,3 +114,61 @@ async def test_label_unreadable(make_client, monkeypatch):  # noqa: F811
     r = await c.post("/api/barcode/47800000000031/label", headers=auth(),
                      files={"photo": ("l.jpg", jpeg_bytes(), "image/jpeg")})
     assert r.status_code == 422 and "o'qib bo'lmadi" in r.json()["detail"]
+
+
+@pytest.mark.asyncio
+async def test_identify_prefers_web_page_values(make_client, monkeypatch):  # noqa: F811
+    async def web(client, key, models, code):
+        return barcode.LabelResult(name="Musaffo kefir 2.5%", brand="Musaffo", kcal_100g=53, protein_100g=2.9,
+                                   fat_100g=2.5, carbs_100g=4, package_g=900, estimated=False)
+
+    monkeypatch.setattr(barcode, "web_search", web)
+    ai = LabelAI({"found": True, "estimated": True, "name": "Kefir", "kcal_100g": 60})
+    c = await make_client([ai])
+    r = await c.post("/api/barcode/4780000000005/identify", headers=auth(),
+                     files={"photo": ("f.jpg", jpeg_bytes(), "image/jpeg")})
+    assert r.status_code == 200, r.text
+    body = r.json()
+    assert body["source"] == "web" and body["name"] == "Musaffo kefir 2.5%" and body["kcal_100g"] == 53
+    # Endi bazada — keyingi skanerda AI'siz
+    assert (await c.get("/api/barcode/4780000000005", headers=auth(222))).json()["source"] == "web"
+
+
+@pytest.mark.asyncio
+async def test_identify_falls_back_to_photo(make_client, monkeypatch):  # noqa: F811
+    async def web(client, key, models, code):
+        return None
+
+    monkeypatch.setattr(barcode, "web_search", web)
+    ai = LabelAI({"found": True, "estimated": True, "name": "Choco Pie", "brand": "Orion", "kcal_100g": 440,
+                  "protein_100g": 4.5, "fat_100g": 17, "carbs_100g": 67, "package_g": 30})
+    c = await make_client([ai])
+    r = await c.post("/api/barcode/4780000000006/identify", headers=auth(),
+                     files={"photo": ("f.jpg", jpeg_bytes(), "image/jpeg")})
+    body = r.json()
+    assert r.status_code == 200 and body["source"] == "guess" and body["suggested_grams"] == 30
+
+    # Rasm ham, internet ham yo'q — 404
+    r = await c.post("/api/barcode/4780000000007/identify", headers=auth())
+    assert r.status_code == 404
+
+
+@pytest.mark.asyncio
+async def test_web_search_parses_groq_reply(monkeypatch):
+    import httpx
+
+    def handler(request):
+        assert b"browser_search" in request.content
+        return httpx.Response(200, json={"choices": [{"message": {"content":
+            '{"found": true, "name": "Nutella", "brand": "Ferrero", "kcal_100g": 539, "protein_100g": 6.3, '
+            '"fat_100g": 30.9, "carbs_100g": 57.5, "package_g": 400, "nutrition_from": "page"}'}}]})
+
+    async with httpx.AsyncClient(transport=httpx.MockTransport(handler)) as client:
+        r = await barcode.web_search(client, "KEY", ["m"], "3017620422003")
+    assert r.name == "Nutella" and r.kcal_100g == 539 and r.estimated is False
+
+    def limited(request):
+        return httpx.Response(429, json={"error": {}})
+
+    async with httpx.AsyncClient(transport=httpx.MockTransport(limited)) as client:
+        assert await barcode.web_search(client, "KEY", ["a", "b"], "3017620422003") is None

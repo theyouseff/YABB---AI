@@ -113,6 +113,12 @@ export const api = {
     form.append("photo", photo, "label.jpg");
     return request<BarcodeProduct>(`/barcode/${encodeURIComponent(code)}/label`, { method: "POST", body: form });
   },
+  /** Bazada yo'q: AI internetdan qidiradi va qadoq rasmidan taniydi. Topilmasa — 404 */
+  barcodeIdentify: (code: string, frame?: Blob) => {
+    const form = new FormData();
+    if (frame) form.append("photo", frame, "frame.jpg");
+    return request<BarcodeProduct>(`/barcode/${encodeURIComponent(code)}/identify`, { method: "POST", body: form });
+  },
   saveMeals: (items: MealCreate[]) => request<Meal[]>("/meals/batch", json("POST", { items })),
   updateMeal: (id: number, data: { grams?: number; name?: string }) =>
     request<Meal>(`/meals/${id}`, json("PATCH", data)),
