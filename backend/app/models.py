@@ -40,6 +40,12 @@ class User(Base):
     summary_enabled: Mapped[bool] = mapped_column(Boolean, default=True, server_default="1")
     last_summary_on: Mapped[Optional[date]] = mapped_column(Date, nullable=True)
 
+    # --- Moslashuvchan TDEE (app/adaptive.py): haqiqiy sarf ovqat va vazn tarixidan ---
+    adaptive_enabled: Mapped[bool] = mapped_column(Boolean, default=True, server_default="1")
+    adaptive_tdee: Mapped[Optional[int]] = mapped_column(Integer, nullable=True)  # kuzatilgan sarf, kkal
+    adaptive_weight: Mapped[Optional[float]] = mapped_column(Float, nullable=True)  # formula bilan aralashtirish ulushi
+    adaptive_updated_on: Mapped[Optional[date]] = mapped_column(Date, nullable=True)
+
 
 class Meal(Base):
     __tablename__ = "meals"

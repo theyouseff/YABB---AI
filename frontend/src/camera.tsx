@@ -96,7 +96,7 @@ export function CameraView({ onCapture, onGallery, onWrite, onClose }: {
       <div className="camera-frame" aria-hidden>
         <i /><i /><i /><i />
       </div>
-      <p className="camera-hint">Ovqat to'liq va yorug' ko'rinsin</p>
+      <p className="camera-hint">Yorug'da, biroz tepadan oling · yonida qoshiq yoki vilka bo'lsa, gramm aniqroq chiqadi</p>
 
       <div className="camera-bottom">
         <button className="camera-side" onClick={() => { haptic.tap(); onGallery(); }}>

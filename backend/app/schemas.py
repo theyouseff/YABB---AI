@@ -34,6 +34,7 @@ class MeOut(BaseModel):
     activity: Optional[str] = None
     # Sozlamalar / kuzatuv
     summary_enabled: bool = True  # kun yakuni hisoboti botda (21:30)
+    adaptive_enabled: bool = True  # moslashuvchan TDEE
     water_goal_ml: int = 2000
 
 
@@ -251,6 +252,35 @@ class WaterIn(BaseModel):
         if v == 0:
             raise ValueError("Miqdor 0 bo'lmasligi kerak")
         return v
+
+
+class AdaptiveOut(BaseModel):
+    """Moslashuvchan TDEE holati: formula va haqiqiy sarf, ma'lumot yetarliligi."""
+
+    enabled: bool
+    ready: bool                      # haqiqiy sarf hisoblangan va me'yorda ishlatilyapti
+    formula_tdee: Optional[int]      # Mifflin-St Jeor × faollik
+    tdee: Optional[int]              # me'yorda ishlatilgan sarf (aralashtirilgan)
+    observed_tdee: Optional[int]     # faqat ovqat + vazn tarixidan
+    weight: float = 0                # haqiqiy natija ulushi 0..1
+    daily_kcal: int
+    avg_intake: Optional[int] = None
+    kg_per_week: Optional[float] = None
+    logged_days: int = 0
+    weighins: int = 0
+    span_days: int = 0
+    need_logged_days: int
+    need_weighins: int
+    need_span_days: int
+
+
+class AdaptiveIn(BaseModel):
+    enabled: bool
+
+
+class AdaptiveSaved(BaseModel):
+    me: "MeOut"
+    adaptive: AdaptiveOut
 
 
 class WaterOut(BaseModel):

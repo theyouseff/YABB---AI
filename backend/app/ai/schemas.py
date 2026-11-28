@@ -26,6 +26,8 @@ class FoodItem(BaseModel):
     fat_100g: float = Field(default=0, ge=0)
     carbs_100g: float = Field(default=0, ge=0)
     estimated_grams: Optional[float] = Field(default=None, ge=0)
+    # Ma'lumotnoma jadvalidagi kalit (app/food_db.py) — topilsa qiymatlar jadvaldan olinadi
+    ref: Optional[str] = None
 
     @field_validator("confidence", mode="before")
     @classmethod

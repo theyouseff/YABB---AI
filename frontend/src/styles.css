@@ -889,3 +889,27 @@ svg { display: block; flex-shrink: 0; }
 .confirm-kcal { font-size: 20px; font-weight: 800; font-variant-numeric: tabular-nums; }
 .confirm-kcal small { font-size: 12px; color: var(--hint); font-weight: 600; }
 .confirm .btn { margin-top: 6px; }
+
+/* "Qancha yedingiz?": AI ishonchsiz bo'lsa belgi + izoh bilan qayta tahlil */
+.confirm-unsure { flex: none; padding: 3px 8px; border-radius: 999px; font-size: 11px; font-weight: 700; color: #ffb020; background: rgba(255, 176, 32, .14); }
+.confirm-fix-link { display: block; width: 100%; margin: 2px 0 12px; padding: 10px; text-align: center; font-size: 14px; font-weight: 600; color: var(--accent); background: transparent; border: 0; }
+.confirm-fix { display: flex; flex-direction: column; gap: 10px; padding: 14px; margin-bottom: 12px; border-radius: 18px; background: var(--card-2); border: 1px solid var(--border); }
+.confirm-fix .hint { margin: 0; }
+.confirm-fix textarea { width: 100%; resize: none; padding: 12px; border-radius: 14px; font: inherit; font-size: 16px; color: var(--text); background: var(--card); border: 1px solid var(--border); outline: none; }
+.confirm-fix textarea:focus { border-color: var(--accent); }
+
+/* Moslashuvchan TDEE kartasi (Vazn oynasida) */
+.adaptive-card { margin: 10px 0 4px; padding: 4px 14px 14px; border-radius: 18px; background: var(--card-grad); border: 1px solid var(--border); }
+.adaptive-head { padding: 10px 0; background: none; border: 0; border-radius: 0; }
+.adaptive-nums { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; margin: 2px 0 8px; text-align: center; }
+.adaptive-nums div { display: flex; flex-direction: column; padding: 8px 4px; border-radius: 14px; background: var(--card-2); }
+.adaptive-nums small { font-size: 11.5px; color: var(--hint); }
+.adaptive-nums b { font-size: 19px; font-weight: 800; font-variant-numeric: tabular-nums; }
+.adaptive-nums b.muted { color: var(--hint); }
+.adaptive-nums b.accent { color: var(--accent); }
+.adaptive-nums em { font-style: normal; font-size: 11px; color: var(--hint); }
+.adaptive-note { margin: 0 0 8px; font-size: 13px; line-height: 1.45; }
+.adaptive-step { display: grid; grid-template-columns: 1fr 70px 38px; align-items: center; gap: 8px; margin-top: 6px; font-size: 13px; }
+.adaptive-step b { text-align: right; font-variant-numeric: tabular-nums; }
+.adaptive-bar { height: 6px; border-radius: 999px; background: var(--card-2); overflow: hidden; }
+.adaptive-bar i { display: block; height: 100%; border-radius: inherit; background: var(--accent-grad); }

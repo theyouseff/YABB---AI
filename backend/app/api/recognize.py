@@ -1,6 +1,8 @@
 from __future__ import annotations
 
-from fastapi import APIRouter, Depends, File, HTTPException, Query, UploadFile, status
+from typing import Optional
+
+from fastapi import APIRouter, Depends, File, Form, HTTPException, Query, UploadFile, status
 from pydantic import BaseModel, Field
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -19,6 +21,8 @@ router = APIRouter(tags=["AI"])
 @router.post("/recognize", response_model=RecognizeOut)
 async def recognize(
     photo: UploadFile = File(...),
+    hint: Optional[str] = Form(default=None, max_length=300,
+                               description="Ixtiyoriy izoh: 'bu chuchvara', '15 ta', 'yog\'siz' — AI shunga tayanadi"),
     auto_save: bool = Query(default=True, description="Topilgan ovqatlarni bugungi ro'yxatga o'zi saqlash"),
     user: User = Depends(get_current_user),
     session: AsyncSession = Depends(get_session),
@@ -28,7 +32,8 @@ async def recognize(
 ):
     raw = await photo.read(settings.max_upload_mb * 1024 * 1024 + 1)
     try:
-        rr = await recognize_and_save(session, chain, settings, user, raw, auto_save=auto_save, store=store)
+        rr = await recognize_and_save(session, chain, settings, user, raw, auto_save=auto_save, store=store,
+                                       hint=hint)
     except LimitReached as e:
         raise HTTPException(status.HTTP_429_TOO_MANY_REQUESTS, str(e))
     except TooLarge as e:

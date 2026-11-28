@@ -9,7 +9,7 @@ from __future__ import annotations
 
 import math
 from dataclasses import dataclass
-from typing import Literal, Optional
+from typing import Callable, Literal, Optional
 
 Sex = Literal["male", "female"]
 Goal = Literal["lose", "maintain", "gain"]
@@ -92,11 +92,15 @@ def calculate_plan(
     target_weight_kg: Optional[float] = None,
     pace: Pace = "normal",
     gain_type: GainType = "muscle",
+    tdee_adjust: Optional[Callable[[float], float]] = None,
 ) -> Plan:
+    """tdee_adjust — formula bo'yicha sarfni haqiqiy natija bilan tuzatish (moslashuvchan TDEE, app/adaptive.py)."""
     bmr = bmr_mifflin(sex, weight_kg, height_cm, age)
     h = height_cm / 100
     bmi = weight_kg / (h * h)
     tdee = bmr * (ACTIVITY_FACTOR_OBESE if bmi >= 30 else ACTIVITY_FACTOR)[activity]
+    if tdee_adjust is not None:
+        tdee = tdee_adjust(tdee)
 
     limited = False
     if goal == "lose":

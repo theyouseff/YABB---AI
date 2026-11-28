@@ -3,14 +3,14 @@ import { api, ApiError } from "./api";
 import { IconBell, IconClose, IconDrop, IconScale, IconUndo, MacroDots, MealRow, Sheet, Switch } from "./components";
 import { n0 } from "./format";
 import { confirmDialog, haptic } from "./telegram";
-import type { Me, Meal, MealCreate, RecognizeResult, RecognizedItem, Water, Weight } from "./types";
+import type { Adaptive, Me, Meal, MealCreate, RecognizeResult, RecognizedItem, Water, Weight } from "./types";
 
 const errText = (e: unknown, fallback: string) => (e instanceof ApiError ? e.message : fallback);
 
 /* ---------- Rasm tahlili: jarayon va natija ---------- */
 /** preview — rasm (kamera/galereya); text — "Yozish" orqali kiritilgan matn (rasm bo'lmaydi) */
 export type AnalyzeState =
-  | { stage: "loading"; preview: string | null; text?: string }
+  | { stage: "loading"; preview: string | null; text?: string; hint?: string }
   | { stage: "confirm"; preview: string | null; text?: string; result: RecognizeResult }
   | { stage: "done"; preview: string | null; text?: string; result: RecognizeResult }
   | { stage: "error"; preview: string | null; text?: string; message: string };
@@ -35,21 +35,25 @@ function AnalyzingPhase() {
 }
 
 export function AnalyzeSheet({
-  state, onClose, onEdit, onRetry, onConfirm,
+  state, onClose, onEdit, onRetry, onConfirm, onReanalyze,
 }: {
   state: AnalyzeState;
   onClose: () => void;
   onEdit: (m: Meal) => void;
   onRetry: () => void;
   onConfirm: (items: MealCreate[]) => Promise<void>;
+  onReanalyze?: (hint: string) => void;
 }) {
   return (
     <Sheet onClose={onClose}>
-      {state.stage === "confirm" && <ConfirmGrams state={state} onConfirm={onConfirm} onCancel={onClose} />}
+      {state.stage === "confirm" && (
+        <ConfirmGrams state={state} onConfirm={onConfirm} onCancel={onClose} onReanalyze={onReanalyze} />
+      )}
       {state.stage === "loading" && (
         <div className="analyzing">
           <Source state={state} />
           <p className="analyzing-title">{state.preview ? "Ovqat tahlil qilinmoqda…" : "Kaloriya hisoblanmoqda…"}</p>
+          {state.hint && <p className="hint">Izoh: «{state.hint}»</p>}
           {state.preview && <AnalyzingPhase />}
           <p className="hint">{state.preview ? "Odatda 3–8 soniya" : "Odatda 2–4 soniya"}</p>
         </div>
@@ -314,10 +318,12 @@ export function WeightSheet({ me, onClose, onSaved, onError }: {
 }) {
   const [value, setValue] = useState(me.weight_kg ? String(me.weight_kg) : "");
   const [history, setHistory] = useState<Weight | null>(null);
+  const [adaptive, setAdaptive] = useState<Adaptive | null>(null);
   const [busy, setBusy] = useState(false);
 
   useEffect(() => {
     api.weight(90).then(setHistory).catch(() => undefined);
+    api.adaptive().then(setAdaptive).catch(() => undefined);
   }, []);
 
   const kg = Number(value.replace(",", "."));
@@ -337,6 +343,7 @@ export function WeightSheet({ me, onClose, onSaved, onError }: {
     try {
       const res = await api.saveWeight(kg);
       setHistory(res.weight);
+      api.adaptive().then(setAdaptive).catch(() => undefined);
       haptic.success();
       onSaved(res.me);
     } catch (e) {
@@ -363,6 +370,10 @@ export function WeightSheet({ me, onClose, onSaved, onError }: {
         </div>
       )}
 
+      {adaptive && (
+        <AdaptiveCard data={adaptive} onChange={(res) => { setAdaptive(res.adaptive); onSaved(res.me); }} onError={onError} />
+      )}
+
       <div className="grams-input">
         <button className="step" onClick={() => step(-0.1)} aria-label="Kamaytirish">−</button>
         <div className="grams-field">
@@ -380,6 +391,84 @@ export function WeightSheet({ me, onClose, onSaved, onError }: {
   );
 }
 
+/* ---------- Moslashuvchan TDEE: haqiqiy sarf ---------- */
+const kgText = (v: number) => Math.abs(v).toFixed(2).replace(/\.?0+$/, "");
+const trend = (kgWeek: number | null) =>
+  kgWeek == null || Math.abs(kgWeek) < 0.05 ? "vazningiz deyarli o'zgarmadi"
+    : kgWeek < 0 ? `haftasiga ${kgText(kgWeek)} kg ozdingiz` : `haftasiga ${kgText(kgWeek)} kg qo'shdingiz`;
+
+function AdaptiveCard({ data, onChange, onError }: {
+  data: Adaptive;
+  onChange: (res: { me: Me; adaptive: Adaptive }) => void;
+  onError: (msg: string) => void;
+}) {
+  const [busy, setBusy] = useState(false);
+  async function toggle(v: boolean) {
+    haptic.tap();
+    setBusy(true);
+    try {
+      onChange(await api.setAdaptive(v));
+    } catch (e) {
+      onError(errText(e, "Saqlab bo'lmadi"));
+    } finally {
+      setBusy(false);
+    }
+  }
+  const steps = [
+    { label: "Ovqat yozilgan kunlar", have: data.logged_days, need: data.need_logged_days },
+    { label: "Vazn o'lchovlari", have: data.weighins, need: data.need_weighins },
+    { label: "Kuzatuv muddati, kun", have: data.span_days, need: data.need_span_days },
+  ];
+  const diff = data.tdee != null && data.formula_tdee != null ? data.tdee - data.formula_tdee : 0;
+
+  return (
+    <div className="adaptive-card">
+      <div className="setting-row adaptive-head">
+        <span className="setting-text">
+          <b>Moslashuvchan me'yor</b>
+          <small>Haqiqiy natijangizga qarab moslashadi</small>
+        </span>
+        <Switch on={data.enabled} disabled={busy} onChange={toggle} label="Moslashuvchan me'yor" />
+      </div>
+
+      {data.enabled && data.ready && data.tdee != null && (
+        <>
+          <div className="adaptive-nums">
+            <div><small>Haqiqiy sarf</small><b>{n0(data.tdee)}</b><em>kkal/kun</em></div>
+            <div><small>Formula</small><b className="muted">{n0(data.formula_tdee ?? 0)}</b><em>kkal/kun</em></div>
+            <div><small>Me'yoringiz</small><b className="accent">{n0(data.daily_kcal)}</b><em>kkal/kun</em></div>
+          </div>
+          <p className="hint adaptive-note">
+            Oxirgi {data.span_days} kunda o'rtacha {n0(data.avg_intake ?? 0)} kkal yedingiz va {trend(data.kg_per_week)}.
+            {Math.abs(diff) >= 30
+              ? ` Demak organizmingiz formuladan ${diff > 0 ? "ko'proq" : "kamroq"} sarflaydi (${diff > 0 ? "+" : ""}${n0(diff)} kkal) — me'yor shunga moslandi.`
+              : " Formula sizga to'g'ri kelyapti."}
+          </p>
+        </>
+      )}
+
+      {data.enabled && !data.ready && (
+        <>
+          <p className="hint adaptive-note">
+            Ovqatlarni yozib, haftasiga 1–2 marta tortilib boring. Ma'lumot yetarli bo'lgach, kunlik me'yor
+            formuladan emas, sizning haqiqiy natijangizdan hisoblanadi.
+          </p>
+          {steps.map((s) => (
+            <div className="adaptive-step" key={s.label}>
+              <span>{s.label}</span>
+              <span className="adaptive-bar"><i style={{ width: `${Math.min(100, (s.have / s.need) * 100)}%` }} /></span>
+              <b>{Math.min(s.have, s.need)}/{s.need}</b>
+            </div>
+          ))}
+        </>
+      )}
+
+      {!data.enabled && (
+        <p className="hint adaptive-note">O'chiq: me'yor faqat formula (bo'y, vazn, yosh, faollik) bo'yicha hisoblanadi.</p>
+      )}
+    </div>
+  );
+}
 
 /* ---------- "Yozish": ovqatni so'z bilan kiritish ---------- */
 const FOOD_EXAMPLES = ["2 ta somsa", "1 laganda osh", "1 kosa mastava", "yarim non", "1 piyola choy shakarsiz",
@@ -419,11 +508,18 @@ const PORTIONS: [string, number][] = [["½", 0.5], ["1", 1], ["1½", 1.5], ["2",
 
 type Row = { item: RecognizedItem; grams: string; removed: boolean };
 
-function ConfirmGrams({ state, onConfirm, onCancel }: {
+/* AI shundan kam ishonsa — foydalanuvchiga "tekshiring" deb ko'rsatiladi */
+const LOW_CONFIDENCE = 0.6;
+const HINT_EXAMPLES = ["bu manti", "6 ta", "yog'siz", "yarim porsiya", "tovuq go'shti"];
+
+function ConfirmGrams({ state, onConfirm, onCancel, onReanalyze }: {
   state: Extract<AnalyzeState, { stage: "confirm" }>;
   onConfirm: (items: MealCreate[]) => Promise<void>;
   onCancel: () => void;
+  onReanalyze?: (hint: string) => void;
 }) {
+  const [fixOpen, setFixOpen] = useState(false);
+  const [hint, setHint] = useState("");
   const [rows, setRows] = useState<Row[]>(() =>
     state.result.items.map((item) => ({ item, grams: String(Math.round(item.suggested_grams || 100)), removed: false })));
   const [busy, setBusy] = useState(false);
@@ -455,6 +551,7 @@ function ConfirmGrams({ state, onConfirm, onCancel }: {
         <div className="confirm-item" key={i}>
           <div className="confirm-head">
             <b>{r.item.name}</b>
+            {r.item.confidence < LOW_CONFIDENCE && <span className="confirm-unsure">Aniq emas</span>}
             <button className="confirm-remove" aria-label="Olib tashlash" onClick={() => { haptic.tap(); update(i, { removed: true }); }}>
               <IconClose />
             </button>
@@ -485,6 +582,28 @@ function ConfirmGrams({ state, onConfirm, onCancel }: {
             <span className="confirm-kcal">{n0(kcal(r))} <small>kkal</small></span>
           </div>
         </div>
+      ))}
+      {onReanalyze && state.preview && (fixOpen ? (
+        <div className="confirm-fix">
+          <b>AI nimani noto'g'ri topdi?</b>
+          <p className="hint">Taom nomi, dona soni yoki tarkibini yozing — AI rasmni shu izoh bilan qayta ko'radi.</p>
+          <textarea rows={2} maxLength={300} value={hint} autoFocus placeholder="Masalan: bu manti, 6 ta"
+            onChange={(e) => setHint(e.target.value)} />
+          <div className="confirm-portions">
+            {HINT_EXAMPLES.map((ex) => (
+              <button key={ex} className="chip" onClick={() => {
+                haptic.tap();
+                setHint((t) => (t.trim() ? `${t.trim().replace(/,$/, "")}, ${ex}` : ex));
+              }}>{ex}</button>
+            ))}
+          </div>
+          <button className="btn secondary" disabled={hint.trim().length < 2}
+            onClick={() => { haptic.tap(); onReanalyze(hint.trim()); }}>Qayta tahlil qilish</button>
+        </div>
+      ) : (
+        <button className="confirm-fix-link" onClick={() => { haptic.tap(); setFixOpen(true); }}>
+          Noto'g'ri aniqlandimi? Izoh yozing
+        </button>
       ))}
       <button className="btn" disabled={busy || active.length === 0} onClick={save}>
         {busy ? "Saqlanmoqda…" : `Saqlash · +${n0(total)} kkal`}

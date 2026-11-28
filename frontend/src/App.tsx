@@ -28,6 +28,7 @@ export default function App() {
   const [day, setDay] = useState<Day | null>(null);
   const [fatal, setFatal] = useState<string | null>(null);
   const [analyze, setAnalyze] = useState<AnalyzeState | null>(null);
+  const lastPhoto = useRef<Blob | null>(null);  // izoh bilan qayta tahlil uchun
   const [editing, setEditing] = useState<Meal | null>(null);
   const [refreshKey, setRefreshKey] = useState(0);
   const [editProfile, setEditProfile] = useState(false);
@@ -117,9 +118,23 @@ export default function App() {
     setCameraOpen(false);
     const preview = URL.createObjectURL(file);
     setAnalyze({ stage: "loading", preview });
+    lastPhoto.current = null;
+    await recognizePhoto(preview, async () => (lastPhoto.current = await compressImage(file)));
+  }
+
+  /** "Noto'g'ri aniqlandimi?" — o'sha rasm foydalanuvchi izohi bilan qayta tahlil qilinadi */
+  async function reanalyze(hint: string) {
+    const photo = lastPhoto.current;
+    if (!analyze?.preview || !photo) return;
+    const preview = analyze.preview;
+    setAnalyze({ stage: "loading", preview, hint });
+    await recognizePhoto(preview, async () => photo, hint);
+  }
+
+  async function recognizePhoto(preview: string, photo: () => Promise<Blob>, hint?: string) {
     try {
       // Avval faqat tanish: AI grammni taxmin qiladi, foydalanuvchi "Qancha yedingiz?" da tasdiqlaydi
-      const result = await api.recognize(await compressImage(file), false);
+      const result = await api.recognize(await photo(), false, hint);
       if (result.is_food && result.items.length > 0) {
         haptic.tap();
         setAnalyze({ stage: "confirm", preview, result });
@@ -283,6 +298,7 @@ export default function App() {
           onClose={closeAnalyze}
           onEdit={setEditing}
           onConfirm={confirmMeals}
+          onReanalyze={reanalyze}
           onRetry={() => {
             const retryText = analyze.preview ? null : analyze.text ?? "";
             closeAnalyze();

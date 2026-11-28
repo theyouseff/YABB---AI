@@ -20,14 +20,14 @@ class OpenAICompatProvider(FoodProvider):
     def _extra_headers(self) -> Dict[str, str]:
         return {}
 
-    async def _call(self, image: bytes, mime_type: str) -> str:
+    async def _call(self, image: bytes, mime_type: str, user_prompt: str = USER_PROMPT) -> str:
         data_url = f"data:{mime_type};base64,{base64.b64encode(image).decode()}"
         return await self._chat([
             {"role": "system", "content": SYSTEM_PROMPT},
             {
                 "role": "user",
                 "content": [
-                    {"type": "text", "text": USER_PROMPT},
+                    {"type": "text", "text": user_prompt},
                     {"type": "image_url", "image_url": {"url": data_url}},
                 ],
             },

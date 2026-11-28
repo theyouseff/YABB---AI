@@ -15,6 +15,7 @@ from .ai import AllProvidersFailed, FoodRecognizerChain, FoodResult
 from .config import Settings
 from .db import utcnow
 from .dish_images import DishImageWorker
+from .food_db import refine
 from .images import BadImage, prepare_image
 from .media import dish_rel, meal_photo_bytes, media_url, new_meal_rel
 from .mealplan import SYSTEM_PROMPT as PLAN_SYSTEM_PROMPT
@@ -197,7 +198,7 @@ async def recognize_text_and_save(
     if out is None:
         await session.commit()
         raise AIUnavailable()
-    result = out.value
+    result = refine(out.value)
     result.provider, result.model = out.provider, out.model
     saved = _save_items(session, user, result, None) if result.is_food and result.items else []
     await session.commit()
@@ -215,6 +216,7 @@ async def recognize_and_save(
     raw: bytes,
     auto_save: bool = True,
     store=None,  # storage.MediaStore — rasmni "Bugun" sahifasi uchun saqlash
+    hint: Optional[str] = None,  # foydalanuvchi izohi: "bu chuchvara", "15 ta", "yog'siz"
 ) -> RecognitionResult:
     used = await used_today(session, user.id)
     if used >= settings.daily_ai_limit:
@@ -226,7 +228,7 @@ async def recognize_and_save(
     image, mime = await asyncio.to_thread(prepare_image, raw)
 
     try:
-        outcome = await chain.recognize(image, mime)
+        outcome = await chain.recognize(image, mime, hint)
         attempts = outcome.attempts
     except AllProvidersFailed as e:
         outcome, attempts = None, e.attempts
@@ -240,7 +242,7 @@ async def recognize_and_save(
         await session.commit()
         raise AIUnavailable()
 
-    result = outcome.result
+    result = refine(outcome.result)  # jadval qiymatlari + BJU/kkal mosligi
     saved: List[Meal] = []
     photo = None
     if result.is_food and result.items:

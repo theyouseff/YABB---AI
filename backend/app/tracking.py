@@ -9,6 +9,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from .db import utcnow
 from .models import User, WaterLog, WeightLog
+from .adaptive import blend, refresh as refresh_adaptive
 from .nutrition import Plan, calculate_plan
 from .schemas import WaterOut, WeightEntry, WeightOut
 from .timeutil import day_bounds_utc, local_today, user_tz
@@ -90,7 +91,14 @@ async def weight_history(session: AsyncSession, user: User, days: int = 90) -> W
     )
 
 
-def goals_for(user: User) -> Optional[Plan]:
+def adaptive_adjust(user: User):
+    """Moslashuvchan TDEE yoqilgan va ma'lumot yetarli bo'lsa — formula sarfini haqiqiy natija bilan aralashtiradi."""
+    if not user.adaptive_enabled or user.adaptive_tdee is None or not user.adaptive_weight:
+        return None
+    return lambda formula: blend(formula, user.adaptive_tdee, user.adaptive_weight)
+
+
+def goals_for(user: User, adaptive: bool = True) -> Optional[Plan]:
     """Saqlangan profil bo'yicha kunlik me'yor. Profil to'liq bo'lmasa — None.
     Maqsad vazniga yetgan (yoki o'tib ketgan) bo'lsa — "saqlash" rejimida hisoblanadi."""
     if user.onboarded_at is None or not (user.sex and user.birth_year and user.height_cm and user.weight_kg):
@@ -113,6 +121,7 @@ def goals_for(user: User) -> Optional[Plan]:
         target_weight_kg=target,
         pace=user.pace if user.pace in ("slow", "normal", "fast") else "normal",
         gain_type=user.gain_type if user.gain_type in ("muscle", "mass") else "muscle",
+        tdee_adjust=adaptive_adjust(user) if adaptive else None,
     )
 
 
@@ -123,13 +132,36 @@ async def save_weight(session: AsyncSession, user: User, kg: float) -> bool:
         session.add(WeightLog(user_id=user.id, kg=user.weight_kg, created_at=user.onboarded_at or user.created_at))
     session.add(WeightLog(user_id=user.id, kg=kg, created_at=utcnow()))
     user.weight_kg = kg
-    old_kcal = user.daily_kcal_goal
-    plan = goals_for(user)
-    if plan is not None:
-        user.daily_kcal_goal = plan.daily_kcal
-        user.protein_goal = plan.protein_g
-        user.fat_goal = plan.fat_g
-        user.carbs_goal = plan.carbs_g
+    await session.flush()
+    await refresh_adaptive(session, user, force=True)  # yangi o'lchov — haqiqiy sarf ham yangilanadi
+    changed = apply_goals(user)
     await session.commit()
-    return plan is not None and plan.daily_kcal != old_kcal
+    return changed
+
+
+def apply_goals(user: User) -> bool:
+    """Profil bo'yicha kunlik me'yorni (moslashuvchan TDEE bilan) foydalanuvchiga yozadi.
+    Kaloriya me'yori o'zgargan bo'lsa True. Commit qilinmaydi."""
+    plan = goals_for(user)
+    if plan is None:
+        return False
+    old_kcal = user.daily_kcal_goal
+    user.daily_kcal_goal = plan.daily_kcal
+    user.protein_goal = plan.protein_g
+    user.fat_goal = plan.fat_g
+    user.carbs_goal = plan.carbs_g
+    return plan.daily_kcal != old_kcal
+
+
+async def refresh_goals(session: AsyncSession, user: User, force: bool = False) -> bool:
+    """Kuniga bir marta: haqiqiy sarfni qayta hisoblab, me'yorni yangilaydi. Me'yor o'zgarsa True (commit qiladi)."""
+    if user.onboarded_at is None:
+        return False
+    adaptive_changed = await refresh_adaptive(session, user, force=force)
+    if not user.adaptive_enabled or (not adaptive_changed and not force):
+        await session.commit()  # adaptive_updated_on yozilsin; qo'lda qo'yilgan me'yorga tegilmaydi
+        return False
+    changed = apply_goals(user)
+    await session.commit()
+    return changed
 

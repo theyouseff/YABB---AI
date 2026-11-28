@@ -2,6 +2,7 @@ from __future__ import annotations
 
 from dataclasses import asdict
 from datetime import date
+from typing import Optional
 
 from fastapi import APIRouter, Depends
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -13,7 +14,7 @@ from ..models import User
 from ..nutrition import Plan, calculate_plan, pace_options
 from ..schemas import MeOut, MeUpdate, PlanOut, ProfileIn, ProfileSaved
 from ..services import reset_today_plan_if_untouched
-from ..tracking import log_profile_weight, water_goal_ml
+from ..tracking import adaptive_adjust, log_profile_weight, water_goal_ml
 
 router = APIRouter(tags=["profil"])
 
@@ -31,8 +32,9 @@ def _profile_args(p: ProfileIn) -> dict:
                 activity=p.activity, goal=p.goal, target_weight_kg=p.target_weight_kg, gain_type=p.gain_type)
 
 
-def plan_for(p: ProfileIn) -> Plan:
-    return calculate_plan(**_profile_args(p), pace=p.pace)
+def plan_for(p: ProfileIn, user: Optional[User] = None) -> Plan:
+    """user berilsa — uning haqiqiy sarfi (moslashuvchan TDEE) ham hisobga olinadi."""
+    return calculate_plan(**_profile_args(p), pace=p.pace, tdee_adjust=adaptive_adjust(user) if user else None)
 
 
 def plan_out(p: ProfileIn, plan: Plan) -> PlanOut:
@@ -77,7 +79,7 @@ async def save_profile(
     scheduler=Depends(get_scheduler),
     settings: Settings = Depends(get_settings_dep),
 ):
-    plan = plan_for(body)
+    plan = plan_for(body, user)
     user.first_name = body.first_name
     user.last_name = body.last_name or None
     user.sex = body.sex

@@ -58,9 +58,13 @@ class FoodProvider(ABC):
         """Oqim qo'llamaydigan provayder — butun javob bitta bo'lak bo'lib keladi."""
         yield await self.generate_text(system, user, temperature, json_output)
 
-    async def recognize(self, image: bytes, mime_type: str = "image/jpeg") -> FoodResult:
+    async def recognize(self, image: bytes, mime_type: str = "image/jpeg", hint: Optional[str] = None) -> FoodResult:
         try:
-            text = await self._call(image, mime_type)
+            if hint and hint.strip():
+                from .prompt import user_prompt
+                text = await self._call(image, mime_type, user_prompt(hint))
+            else:
+                text = await self._call(image, mime_type)
         except httpx.TimeoutException as e:
             raise ProviderError(self.name, f"timeout: {e!r}") from e
         except httpx.HTTPError as e:

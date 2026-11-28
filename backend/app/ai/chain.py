@@ -88,13 +88,14 @@ class FoodRecognizerChain:
             return
         raise AllProvidersFailed(attempts)
 
-    async def recognize(self, image: bytes, mime_type: str = "image/jpeg") -> RecognitionOutcome:
+    async def recognize(self, image: bytes, mime_type: str = "image/jpeg",
+                        hint: Optional[str] = None) -> RecognitionOutcome:
         attempts: List[Attempt] = []
         for provider in self.providers:
             started = time.perf_counter()
             try:
                 result = await asyncio.wait_for(
-                    provider.recognize(image, mime_type), timeout=self.timeout_seconds
+                    provider.recognize(image, mime_type, hint), timeout=self.timeout_seconds
                 )
             except (ProviderError, asyncio.TimeoutError) as e:
                 error = str(e) or f"{self.timeout_seconds}s timeout"

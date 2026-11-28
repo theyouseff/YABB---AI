@@ -1,6 +1,6 @@
 import { tg } from "./telegram";
 import type {
-  ChatMessage, Day, DayPlan, MealCreate, PlanMeal, Dish, DishEaten, FavoriteIn, Me, Meal, MeUpdate, Plan, ProfileIn, RecognizeResult, Water, Week, Weight,
+  Adaptive, ChatMessage, Day, DayPlan, MealCreate, PlanMeal, Dish, DishEaten, FavoriteIn, Me, Meal, MeUpdate, Plan, ProfileIn, RecognizeResult, Water, Week, Weight,
   WeightSaved,
 } from "./types";
 
@@ -98,9 +98,11 @@ export const api = {
   /** "Yozish": ovqatni so'z bilan — AI hisoblaydi va o'zi saqlaydi */
   recognizeText: (text: string) => request<RecognizeResult>("/recognize/text", json("POST", { text })),
   /** autoSave=false — ovqat saqlanmaydi, foydalanuvchi "Qancha yedingiz?" da grammni tasdiqlaydi */
-  recognize: (photo: Blob, autoSave = true) => {
+  /** hint — foydalanuvchi izohi ("bu manti, 6 ta"): AI shunga tayanib qayta tahlil qiladi */
+  recognize: (photo: Blob, autoSave = true, hint?: string) => {
     const form = new FormData();
     form.append("photo", photo, "photo.jpg");
+    if (hint?.trim()) form.append("hint", hint.trim().slice(0, 300));
     return request<RecognizeResult>(`/recognize?auto_save=${autoSave}`, { method: "POST", body: form });
   },
   saveMeals: (items: MealCreate[]) => request<Meal[]>("/meals/batch", json("POST", { items })),
@@ -115,6 +117,8 @@ export const api = {
   // Vazn
   weight: (days = 90) => request<Weight>(`/weight?days=${days}`),
   saveWeight: (kg: number) => request<WeightSaved>("/weight", json("POST", { kg })),
+  adaptive: () => request<Adaptive>("/weight/adaptive"),
+  setAdaptive: (enabled: boolean) => request<{ me: Me; adaptive: Adaptive }>("/weight/adaptive", json("PUT", { enabled })),
 
   // Sevimlilar va retseptlar
   favorites: () => request<Dish[]>("/favorites"),

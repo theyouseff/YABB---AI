@@ -5,7 +5,7 @@ from typing import Tuple
 
 from PIL import Image, ImageOps, UnidentifiedImageError
 
-MAX_SIDE = 1024
+MAX_SIDE = 1536  # mayda detallar (dona soni, yog', qoshiq/vilka o'lchami) ko'rinsin
 
 
 class BadImage(Exception):
@@ -26,5 +26,5 @@ def prepare_image(data: bytes, max_side: int = MAX_SIDE) -> Tuple[bytes, str]:
     img.thumbnail((max_side, max_side))
 
     out = io.BytesIO()
-    img.save(out, format="JPEG", quality=85, optimize=True)
+    img.save(out, format="JPEG", quality=90, optimize=True)
     return out.getvalue(), "image/jpeg"

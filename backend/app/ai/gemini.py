@@ -18,10 +18,10 @@ TEXT_THINKING = {"thinkingLevel": "low"}
 class GeminiProvider(FoodProvider):
     name = "gemini"
 
-    async def _call(self, image: bytes, mime_type: str) -> str:
+    async def _call(self, image: bytes, mime_type: str, user_prompt: str = USER_PROMPT) -> str:
         parts = [
             {"inline_data": {"mime_type": mime_type, "data": base64.b64encode(image).decode()}},
-            {"text": USER_PROMPT},
+            {"text": user_prompt},
         ]
         return await self._generate(SYSTEM_PROMPT, parts, temperature=0.2)
 

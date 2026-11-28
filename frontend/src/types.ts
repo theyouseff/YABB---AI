@@ -21,6 +21,8 @@ export interface Me {
   activity: Activity | null;
   /** Kun yakuni hisoboti (botda har kuni 21:30) */
   summary_enabled: boolean;
+  /** Moslashuvchan TDEE: me'yor haqiqiy natijaga (ovqat + vazn tarixi) moslashadi */
+  adaptive_enabled: boolean;
   /** Kunlik suv me'yori, ml */
   water_goal_ml: number;
 }
@@ -221,6 +223,27 @@ export interface Weight {
 export interface WeightSaved {
   me: Me;
   weight: Weight;
+}
+
+/** Moslashuvchan TDEE holati */
+export interface Adaptive {
+  enabled: boolean;
+  /** Haqiqiy sarf hisoblangan va me'yorda ishlatilyapti */
+  ready: boolean;
+  formula_tdee: number | null;
+  tdee: number | null;
+  observed_tdee: number | null;
+  /** Haqiqiy natija ulushi 0..1 */
+  weight: number;
+  daily_kcal: number;
+  avg_intake: number | null;
+  kg_per_week: number | null;
+  logged_days: number;
+  weighins: number;
+  span_days: number;
+  need_logged_days: number;
+  need_weighins: number;
+  need_span_days: number;
 }
 
 /* ---------- Sevimlilar va retseptlar ---------- */
