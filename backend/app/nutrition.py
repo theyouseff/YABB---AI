@@ -48,6 +48,19 @@ class Plan:
     limited_by_minimum: bool  # tezlik juda katta bo'lgani uchun minimumga cheklandi
 
 
+def protein_reference_kg(weight_kg: float, height_cm: float, goal: str,
+                         target_weight_kg: Optional[float] = None) -> float:
+    """Oqsil qaysi vazndan hisoblanadi. Semizlikda (BMI >= 30) hozirgi vazn emas — maqsad vazn (ozishda),
+    lekin bo'y uchun BMI 25 dagi vazndan kam emas: yog' to'qimasiga oqsil kerak emas, ortiqcha oqsil
+    esa kaloriyani uglevod va yog'dan "yeb qo'yadi"."""
+    h = height_cm / 100
+    if weight_kg / (h * h) < 30:
+        return weight_kg
+    floor = 25 * h * h
+    ref = target_weight_kg if goal == "lose" and target_weight_kg else floor
+    return min(weight_kg, max(floor, ref))
+
+
 def bmr_mifflin(sex: Sex, weight_kg: float, height_cm: float, age: int) -> float:
     base = 10 * weight_kg + 6.25 * height_cm - 5 * age
     return base + 5 if sex == "male" else base - 161
@@ -84,7 +97,7 @@ def calculate_plan(
     if goal != "maintain" and target_weight_kg and kg_per_week > 0:
         weeks = math.ceil(abs(weight_kg - target_weight_kg) / kg_per_week)
 
-    protein = round(PROTEIN_PER_KG[goal] * weight_kg)
+    protein = round(PROTEIN_PER_KG[goal] * protein_reference_kg(weight_kg, height_cm, goal, target_weight_kg))
     fat = round(kcal * FAT_SHARE / 9)
     carbs = max(0, round((kcal - protein * 4 - fat * 9) / 4))
 

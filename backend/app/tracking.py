@@ -131,3 +131,28 @@ async def save_weight(session: AsyncSession, user: User, kg: float) -> bool:
         user.carbs_goal = plan.carbs_g
     await session.commit()
     return plan is not None and plan.daily_kcal != old_kcal
+
+
+async def refresh_protein_goals(sessionmaker) -> int:
+    """Bir martalik yangilash: oqsil endi semizlikda maqsad vazndan hisoblanadi. Me'yori eski formula bo'yicha
+    turgan (qo'lda o'zgartirilmagan) foydalanuvchilarning oqsil/yog'/uglevodi yangilanadi. Kaloriya o'zgarmaydi."""
+    from sqlalchemy import select
+
+    from .nutrition import PROTEIN_PER_KG
+
+    changed = 0
+    async with sessionmaker() as session:
+        users = (await session.execute(select(User).where(User.onboarded_at.is_not(None)))).scalars().all()
+        for user in users:
+            if not (user.weight_kg and user.height_cm and user.goal in PROTEIN_PER_KG):
+                continue
+            old_protein = round(PROTEIN_PER_KG[user.goal] * user.weight_kg)
+            plan = goals_for(user)
+            if plan is None or user.protein_goal != old_protein or plan.protein_g == old_protein:
+                continue
+            if plan.daily_kcal != user.daily_kcal_goal:  # kaloriyani qo'lda o'zgartirgan — tegmaymiz
+                continue
+            user.protein_goal, user.fat_goal, user.carbs_goal = plan.protein_g, plan.fat_g, plan.carbs_g
+            changed += 1
+        await session.commit()
+    return changed

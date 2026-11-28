@@ -90,3 +90,49 @@ async def test_save_profile_sets_goals(client):  # noqa: F811
 async def test_profile_validation(client, patch):  # noqa: F811
     r = await client.put("/api/profile", headers=auth(), json={**PROFILE, **patch})
     assert r.status_code == 422
+
+
+def test_protein_from_goal_weight_when_obese():
+    from app.nutrition import calculate_plan
+
+    obese = calculate_plan(sex="male", age=19, height_cm=178, weight_kg=124, activity="medium", goal="lose",
+                           target_weight_kg=100, pace="normal")
+    assert obese.daily_kcal == 2960 and obese.protein_g == 180  # 1.8 g × 100 kg (maqsad), 223 emas
+    assert abs(obese.protein_g * 4 + obese.fat_g * 9 + obese.carbs_g * 4 - obese.daily_kcal) < 15
+    # juda past maqsad bo'lsa ham BMI 25 dagi vazndan (≈79 kg) kam emas
+    low_target = calculate_plan(sex="male", age=19, height_cm=178, weight_kg=124, activity="medium", goal="lose",
+                                target_weight_kg=70, pace="normal")
+    assert low_target.protein_g == round(1.8 * 25 * 1.78 ** 2)
+    normal = calculate_plan(sex="male", age=30, height_cm=175, weight_kg=80, activity="medium", goal="lose",
+                            target_weight_kg=72, pace="normal")
+    assert normal.protein_g == 144  # BMI < 30 — hozirgi vazndan, avvalgidek
+
+
+@pytest.mark.asyncio
+async def test_refresh_protein_goals_updates_only_untouched(tmp_path):
+    from datetime import datetime, timezone
+
+    from app.db import Base, make_engine, make_sessionmaker
+    from app.models import User
+    from app.tracking import refresh_protein_goals
+
+    engine = make_engine(f"sqlite+aiosqlite:///{tmp_path}/p.db")
+    async with engine.begin() as conn:
+        await conn.run_sync(Base.metadata.create_all)
+    sm = make_sessionmaker(engine)
+    now = datetime.now(timezone.utc)
+    base = dict(onboarded_at=now, sex="male", birth_year=now.year - 19, height_cm=178, weight_kg=124, goal="lose",
+                target_weight_kg=100, pace="normal", activity="medium", daily_kcal_goal=2960, fat_goal=89)
+    async with sm() as s:
+        s.add(User(id=1, first_name="Eski", protein_goal=223, carbs_goal=317, **base))     # eski formula
+        s.add(User(id=2, first_name="Qo'lda", protein_goal=200, carbs_goal=300, **base))   # qo'lda o'zgartirgan
+        s.add(User(id=3, first_name="Me'yor", **{**base, "weight_kg": 80, "target_weight_kg": 72},
+                   protein_goal=144, carbs_goal=300))                                       # BMI < 30
+        await s.commit()
+    assert await refresh_protein_goals(sm) == 1
+    async with sm() as s:
+        u1, u2, u3 = (await s.get(User, 1)), (await s.get(User, 2)), (await s.get(User, 3))
+        assert (u1.protein_goal, u1.carbs_goal, u1.daily_kcal_goal) == (180, 360, 2960)
+        assert u2.protein_goal == 200 and u3.protein_goal == 144
+    assert await refresh_protein_goals(sm) == 0  # ikkinchi marta hech narsa o'zgarmaydi
+    await engine.dispose()
