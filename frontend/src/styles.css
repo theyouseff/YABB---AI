@@ -92,8 +92,8 @@ svg { display: block; flex-shrink: 0; }
 .today-hero { position: relative; isolation: isolate; }
 .hero-athlete {
   position: absolute; z-index: -1; top: calc(-8px - var(--safe-top)); right: -16px;
-  width: 66%; max-width: 300px; aspect-ratio: 1; object-fit: cover; object-position: 30% 20%;
-  opacity: .9; pointer-events: none; user-select: none;
+  width: 66%; max-width: 300px; aspect-ratio: 640 / 700; object-fit: cover; object-position: 50% 15%;
+  opacity: .85; pointer-events: none; user-select: none;
   -webkit-mask-image: radial-gradient(ellipse 70% 70% at 62% 38%, #000 30%, transparent 75%);
   mask-image: radial-gradient(ellipse 70% 70% at 62% 38%, #000 30%, transparent 75%);
 }
