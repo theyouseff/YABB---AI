@@ -111,12 +111,16 @@ class Settings(BaseSettings):
 
     @property
     def webhook_secret_token(self) -> str:
-        if self.webhook_secret:
-            return self.webhook_secret
-        # Berilmagan bo'lsa bot tokenidan barqaror maxfiy kalit yasaymiz
         import hashlib
+        import re
 
-        return hashlib.sha256(f"webhook:{self.bot_token}".encode()).hexdigest()[:48]
+        secret = self.webhook_secret.strip()
+        # Telegram faqat A-Z a-z 0-9 _ - (1-256 belgi) qabul qiladi. Render yaratgan qiymatda + / = bo'lishi
+        # mumkin — bunday holda undan barqaror xesh yasaymiz.
+        if secret and re.fullmatch(r"[A-Za-z0-9_-]{1,256}", secret):
+            return secret
+        seed = secret or f"webhook:{self.bot_token}"  # berilmagan bo'lsa bot tokenidan
+        return hashlib.sha256(seed.encode()).hexdigest()[:48]
 
     @property
     def provider_order(self) -> List[str]:

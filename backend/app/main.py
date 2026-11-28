@@ -96,7 +96,11 @@ def create_app(settings: Optional[Settings] = None, chain: Optional[FoodRecogniz
             log.info("Fon vazifalari ishga tushdi (rasm manbasi: %s)",
                      "Pexels + Openverse + Wikimedia" if settings.pexels_api_key else "Openverse + Wikimedia")
         if settings.bot_mode in ("polling", "webhook") and settings.bot_token:
-            await _start_bot(app, settings)
+            try:
+                await _start_bot(app, settings)
+            except Exception:
+                # Bot sozlanmasa ham API va Mini App ishlayversin — xato logda ko'rinadi
+                log.exception("Telegram botni ishga tushirib bo'lmadi")
         try:
             yield
         finally:

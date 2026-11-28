@@ -19,3 +19,11 @@ def test_bad_database_url_error_hides_password():
         make_engine("not a url secretpass")
     assert "secretpass" not in str(e.value) and "DATABASE_URL" in str(e.value)
     assert "p@ss" not in describe_database_url("postgresql://u:p@ss@h/db")
+
+
+def test_webhook_secret_made_telegram_safe():
+    ok = Settings(_env_file=None, webhook_secret="abc_DEF-123").webhook_secret_token
+    assert ok == "abc_DEF-123"
+    bad = Settings(_env_file=None, webhook_secret="a+b/c==").webhook_secret_token
+    import re
+    assert re.fullmatch(r"[A-Za-z0-9_-]+", bad) and bad == Settings(_env_file=None, webhook_secret="a+b/c==").webhook_secret_token
