@@ -26,7 +26,9 @@ export function TodayPage({ me, day, water, onEdit, onAddMeal, onOpenPlan, onWat
   return (
     <>
       <div className="today-hero">
-        <img className="hero-athlete" src="/hero-athlete-v2.jpg" alt="" aria-hidden decoding="async" />
+        {/* Fondagi sportchi: ayol foydalanuvchiga — ayol, erkakka — erkak */}
+        <img className="hero-athlete" src={me.sex === "female" ? "/hero-athlete-female.jpg" : "/hero-athlete-v2.jpg"}
+          alt="" aria-hidden decoding="async" />
         <div className="header">
           <div className="header-titles">
             <h1>Bugun</h1>
