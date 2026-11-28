@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from "react";
-import { api, ApiError, assetUrl } from "./api";
+import { api, ApiError, assetUrl, streamPlan } from "./api";
 import { dayTitle, n0 } from "./format";
 import {
   DateLine, IconBowl, IconChefHat, IconChevron, IconClock, IconHeart, IconSearch, MacroDots, Photo, Sheet,
@@ -67,6 +67,7 @@ export function prefetchPlan(): Promise<DayPlan> {
 
 type State =
   | { kind: "loading"; regenerating?: boolean; fromProducts?: boolean }
+  | { kind: "streaming"; prev: DayPlan; meals: PlanMeal[]; fromProducts: boolean }
   | { kind: "ready"; plan: DayPlan }
   | { kind: "error"; message: string };
 
@@ -106,16 +107,16 @@ export function PlanPage({ onEaten, onError }: { onEaten: (kcal: number) => void
 
   useEffect(load, [load]);
 
-  // Rasmlar fonda qidirilayotgan bo'lsa — har 15 soniyada jimgina yangilaymiz
+  // Rasmlar fonda qidirilayotgan bo'lsa — har 2.5 soniyada jimgina yangilaymiz (odatda 3-6 s da tayyor)
   const pendingImages = state.kind === "ready" && state.plan.meals.some((m) => m.image_pending);
   useEffect(() => {
     if (!pendingImages) return;
     let tries = 0;
     const id = setInterval(() => {
-      if (++tries > 20) return clearInterval(id);
+      if (++tries > 60) return clearInterval(id);
       api.plan().then((plan) => setState((s) => { if (s.kind !== "ready") return s; remember(plan); return { kind: "ready", plan }; }))
         .catch(() => undefined);
-    }, 15000);
+    }, 2500);
     return () => clearInterval(id);
   }, [pendingImages]);
 
@@ -206,37 +207,35 @@ export function PlanPage({ onEaten, onError }: { onEaten: (kcal: number) => void
     onEaten(res.added.reduce((s, m) => s + m.kcal, 0));
   }
 
-  async function regenerate() {
+  /** Yangi ratsion oqim bilan: taomlar birma-bir paydo bo'ladi; tayyor variant bo'lsa — darhol */
+  async function streamNew(products: string) {
     if (state.kind !== "ready") return;
-    if (!(await confirmDialog("Boshqa ratsion tuzilsinmi? \"Yedim\" belgilari ham yangilanadi."))) return;
-    haptic.tap();
     const prev = state.plan;
-    setState({ kind: "loading", regenerating: true });
+    setState({ kind: "streaming", prev, meals: [], fromProducts: !!products });
     try {
-      show(await api.regeneratePlan());
-      haptic.success();
-    } catch (e) {
-      haptic.error();
-      onError(errText(e, "Xatolik yuz berdi"));
-      setState({ kind: "ready", plan: prev });
-    }
-  }
-
-  /** "O'zimdagi mahsulotlardan ratsion": AI faqat yozilgan mahsulotlardan tuzadi */
-  async function fromProducts(products: string) {
-    if (state.kind !== "ready") return;
-    haptic.tap();
-    setProductsOpen(false);
-    const prev = state.plan;
-    setState({ kind: "loading", fromProducts: true });
-    try {
-      show(await api.planFromProducts(products));
+      const plan = await streamPlan(products, (m) =>
+        setState((s) => (s.kind === "streaming" ? { ...s, meals: [...s.meals, m] } : s)));
+      show(plan);
       haptic.success();
     } catch (e) {
       haptic.error();
       onError(errText(e, "Ratsion tuzib bo'lmadi"));
       setState({ kind: "ready", plan: prev });
     }
+  }
+
+  async function regenerate() {
+    if (state.kind !== "ready") return;
+    if (!(await confirmDialog("Boshqa ratsion tuzilsinmi? \"Yedim\" belgilari ham yangilanadi."))) return;
+    haptic.tap();
+    await streamNew("");
+  }
+
+  /** "O'zimdagi mahsulotlardan ratsion": AI faqat yozilgan mahsulotlardan tuzadi */
+  async function fromProducts(products: string) {
+    haptic.tap();
+    setProductsOpen(false);
+    await streamNew(products);
   }
 
   async function eat(index: number) {
@@ -316,6 +315,29 @@ export function PlanPage({ onEaten, onError }: { onEaten: (kcal: number) => void
                 </div>
               </div>
             ))}
+          </>
+        ) : state.kind === "streaming" ? (
+          <>
+            <div className="stream-status">
+              <span className="stream-dot" />
+              {state.fromProducts ? "Mahsulotlaringizdan ratsion tuzilmoqda…" : "Yangi variant tuzilmoqda…"}
+              <span className="stream-count">{state.meals.length > 0 ? `${state.meals.length} ta taom tayyor` : ""}</span>
+            </div>
+            {state.meals.map((m) => (
+              <div className="stream-meal" key={`s${m.index}`}>
+                <PlanMealCard
+                  meal={m} busy={null} favBusy onEat={() => undefined} onFavorite={() => undefined}
+                  onItem={(it) => { haptic.tap(); setIngredient(it); }}
+                />
+              </div>
+            ))}
+            <div className="card plan-meal">
+              <div className="skeleton plan-sk-photo" />
+              <div className="plan-body plan-sk-body">
+                <div className="skeleton sk-line" style={{ width: "60%" }} />
+                <div className="skeleton sk-line" style={{ width: "40%" }} />
+              </div>
+            </div>
           </>
         ) : state.kind === "error" ? (
           <div className="card empty">

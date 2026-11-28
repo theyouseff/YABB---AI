@@ -282,3 +282,59 @@ def plan_out(menu: DayMenu, day: date, target_kcal: int, eaten: Sequence[int], v
         meals=meals, tips=menu.tips, variants_left=variants_left, provider=provider,
         products=menu.products or None,
     )
+
+
+class MealStreamParser:
+    """AI javobi bo'lak-bo'lak kelayotganda "meals" massividagi TO'LIQ yozilgan taomlarni ajratib beradi.
+    Butun JSON tugashini kutmasdan birinchi taomni ekranga chiqarish uchun."""
+
+    def __init__(self) -> None:
+        self.buf = ""
+        self.pos = 0          # qayergacha ko'rib chiqildi
+        self.in_meals = False
+        self.depth = 0        # massiv ichidagi {} chuqurligi
+        self.start = -1       # joriy taom obyektining boshi
+        self.in_str = False
+        self.esc = False
+        self.done = False
+
+    def feed(self, chunk: str) -> List[dict]:
+        import json
+
+        self.buf += chunk
+        out: List[dict] = []
+        if not self.in_meals:
+            k = self.buf.find('"meals"')
+            if k < 0:
+                return out
+            b = self.buf.find("[", k)
+            if b < 0:
+                return out
+            self.in_meals, self.pos = True, b + 1
+        while self.pos < len(self.buf) and not self.done:
+            ch = self.buf[self.pos]
+            if self.in_str:
+                if self.esc:
+                    self.esc = False
+                elif ch == "\\":
+                    self.esc = True
+                elif ch == '"':
+                    self.in_str = False
+            elif ch == '"':
+                self.in_str = True
+            elif ch == "{":
+                if self.depth == 0:
+                    self.start = self.pos
+                self.depth += 1
+            elif ch == "}":
+                self.depth -= 1
+                if self.depth == 0 and self.start >= 0:
+                    try:
+                        out.append(json.loads(self.buf[self.start:self.pos + 1]))
+                    except ValueError:
+                        pass
+                    self.start = -1
+            elif ch == "]" and self.depth == 0:
+                self.done = True
+            self.pos += 1
+        return out

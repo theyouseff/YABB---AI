@@ -202,3 +202,80 @@ async def test_plan_from_own_products(make_client):  # noqa: F811
     assert (await c.get("/api/plan/today", headers=auth())).json()["products"] == plan["products"]
     bad = await c.post("/api/plan/today/from-products", json={"products": " "}, headers=auth())
     assert bad.status_code == 422
+
+
+# ---------- Tezlik: tayyor variant, oqim, fonda tayyorlash ----------
+
+@pytest.mark.asyncio
+async def test_regenerate_swaps_pregenerated_variant_instantly(make_client):  # noqa: F811
+    from app.services import ensure_next_variant
+
+    ai = PlanAI()
+    c = await make_client([ai])
+    await onboard(c)
+    first = (await c.get("/api/plan/today", headers=auth())).json()
+    app = c._transport.app  # type: ignore[attr-defined]
+    assert await ensure_next_variant(app.state.sessionmaker, app.state.chain, 111) is True
+    assert await ensure_next_variant(app.state.sessionmaker, app.state.chain, 111) is False  # allaqachon bor
+    calls = len(ai.prompts)
+    r = await c.post("/api/plan/today/regenerate", headers=auth())
+    assert r.status_code == 200
+    assert len(ai.prompts) == calls  # AI chaqirilmadi — tayyor variant almashtirildi
+    plan = r.json()
+    assert plan["variants_left"] == first["variants_left"] - 1
+    assert plan["meals"][0]["title"] != first["meals"][0]["title"]
+
+
+@pytest.mark.asyncio
+async def test_plan_stream_emits_meals_then_plan(make_client):  # noqa: F811
+    ai = PlanAI()
+    c = await make_client([ai])
+    await onboard(c)
+    await c.get("/api/plan/today", headers=auth())
+    r = await c.post("/api/plan/today/stream", json={"products": "tuxum, tovuq, guruch"}, headers=auth())
+    assert r.status_code == 200 and r.headers["content-type"].startswith("application/x-ndjson")
+    events = [json.loads(line) for line in r.text.splitlines() if line.strip()]
+    kinds = [e["type"] for e in events]
+    assert kinds[-1] == "plan" and kinds.count("meal") == len(events[-1]["plan"]["meals"])
+    assert events[0]["meal"]["title"] and events[0]["meal"]["kcal"] > 0
+    assert events[-1]["plan"]["products"] == "tuxum, tovuq, guruch"
+    assert "AVAILABLE PRODUCTS" in ai.prompts[-1]
+
+
+@pytest.mark.asyncio
+async def test_plan_stream_uses_ready_variant_and_reports_limits(make_client):  # noqa: F811
+    from app.services import ensure_next_variant
+
+    ai = PlanAI()
+    c = await make_client([ai])
+    await onboard(c)
+    await c.get("/api/plan/today", headers=auth())
+    app = c._transport.app  # type: ignore[attr-defined]
+    await ensure_next_variant(app.state.sessionmaker, app.state.chain, 111)
+    r = await c.post("/api/plan/today/stream", json={}, headers=auth())
+    events = [json.loads(line) for line in r.text.splitlines() if line.strip()]
+    assert [e["type"] for e in events] == ["plan"]  # darhol, oqimsiz
+    for _ in range(3):
+        await c.post("/api/plan/today/regenerate", headers=auth())
+    r = await c.post("/api/plan/today/stream", json={}, headers=auth())
+    assert r.status_code == 429
+
+
+def test_meal_stream_parser_handles_chunks_and_strings():
+    from app.mealplan import MealStreamParser
+
+    doc = json.dumps({"meals": [{"type": "breakfast", "title": "A {x}", "steps": ['a "q" }']},
+                                {"type": "lunch", "title": "B"}], "tips": ["t"]})
+    p, got = MealStreamParser(), []
+    for i in range(0, len(doc), 5):
+        got += p.feed(doc[i:i + 5])
+    assert [g["title"] for g in got] == ["A {x}", "B"] and p.done
+
+
+def test_chain_prefer_puts_fast_models_first():
+    from app.ai import FoodRecognizerChain
+
+    a, b, c3 = PlanAI("x"), PlanAI("y"), PlanAI("z")
+    a.model, b.model, c3.model = "big", "lite", "lite2"
+    chain = FoodRecognizerChain([a, b, c3]).prefer(["lite", "lite2"])
+    assert [p.model for p in chain.providers] == ["lite", "lite2", "big"]

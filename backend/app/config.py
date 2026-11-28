@@ -51,6 +51,8 @@ class Settings(BaseSettings):
     openrouter_model: str = "openrouter/free"
 
     ai_provider_order: str = "gemini,groq,openrouter"
+    # Foydalanuvchi kutib turgan ratsion so'rovlari uchun eng tez modellar (birinchi navbatda sinaladi)
+    fast_plan_models: str = "gemini-3.5-flash-lite,gemini-3.1-flash-lite"
     ai_timeout_seconds: float = 25.0
 
     # --- Ilova ---
@@ -133,6 +135,10 @@ class Settings(BaseSettings):
             return secret
         seed = secret or f"webhook:{self.bot_token}"  # berilmagan bo'lsa bot tokenidan
         return hashlib.sha256(seed.encode()).hexdigest()[:48]
+
+    @property
+    def fast_plan_model_list(self) -> List[str]:
+        return [m.strip() for m in self.fast_plan_models.split(",") if m.strip()]
 
     @property
     def provider_order(self) -> List[str]:

@@ -80,13 +80,15 @@ def create_app(settings: Optional[Settings] = None, chain: Optional[FoodRecogniz
         app.state.webhook_tasks: Set[asyncio.Task] = set()
         http = make_http_client(settings)
         app.state.chain = chain or build_chain(settings, http)
+        # Foydalanuvchi kutib turgan ratsion so'rovlari uchun — yengil (tez) modellar birinchi
+        app.state.fast_chain = app.state.chain.prefer(settings.fast_plan_model_list)
         log.info("AI zanjiri: %s", [p.name for p in app.state.chain.providers] or "BO'SH!")
 
         app.state.store = MediaStore(settings.media_path, app.state.sessionmaker, use_db=settings.media_in_db)
         await app.state.store.start()
         app.state.images = DishImageWorker(
             app.state.store, http, settings.pexels_api_key,
-            enabled=settings.dish_images and settings.background_jobs, chain=app.state.chain,
+            enabled=settings.dish_images and settings.background_jobs, chain=app.state.fast_chain,
         )
         app.state.scheduler = PlanScheduler(app.state.sessionmaker, app.state.chain, app.state.images,
                                            interval_seconds=settings.plan_check_minutes * 60)

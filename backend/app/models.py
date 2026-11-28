@@ -105,6 +105,9 @@ class MealPlan(Base):
     eaten_json: Mapped[str] = mapped_column(Text, default="[]")  # "Yedim" bosilgan ovqatlar indekslari
     variant: Mapped[int] = mapped_column(Integer, default=0)  # nechanchi "boshqa variant"
     provider: Mapped[Optional[str]] = mapped_column(String(32), nullable=True)
+    # Fonda oldindan tuzib qo'yilgan keyingi variant — "Boshqa variant" bosilganda darhol almashtiriladi
+    next_menu_json: Mapped[Optional[str]] = mapped_column(Text, nullable=True)
+    next_provider: Mapped[Optional[str]] = mapped_column(String(32), nullable=True)
     created_at: Mapped[datetime] = mapped_column(UTCDateTime, default=utcnow)
 
 

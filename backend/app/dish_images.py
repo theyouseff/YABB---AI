@@ -153,15 +153,17 @@ class DishImageWorker:
         self.pending.add(rel)
         self.queue.put_nowait(DishRequest(rel, query, title, ingredients))
 
-    def start(self) -> None:
+    def start(self, workers: int = 4) -> None:
+        """Bir vaqtda bir nechta taom rasmi qidiriladi — butun ratsion rasmlari bir necha soniyada tayyor."""
         if self.enabled and self._task is None:
-            self._task = asyncio.create_task(self._run(), name="dish-images")
+            self._tasks = [asyncio.create_task(self._run(), name=f"dish-images-{i}") for i in range(workers)]
+            self._task = self._tasks[0]
 
     async def stop(self) -> None:
-        if self._task:
-            self._task.cancel()
+        for t in getattr(self, "_tasks", [self._task] if self._task else []):
+            t.cancel()
             try:
-                await self._task
+                await t
             except (asyncio.CancelledError, Exception):
                 pass
 
@@ -179,7 +181,7 @@ class DishImageWorker:
                 log.exception("Taom fotosini topib bo'lmadi: %s", req.query)
             finally:
                 self.pending.discard(req.rel)
-            await asyncio.sleep(1)  # bepul API'larni ortiqcha yuklamaslik uchun
+            await asyncio.sleep(0.2)  # bepul API'larni ortiqcha yuklamaslik uchun
 
     # ---------- Qidiruv ----------
     async def fetch(self, req: DishRequest) -> bool:
@@ -209,19 +211,27 @@ class DishImageWorker:
         """Qisqa variantlar bo'yicha (avval "homemade ...") nomzodlar yig'iladi, yomonlari tashlanadi."""
         # Har bir so'z bo'yicha natijalar navbatma-navbat olinadi — bitta so'zning (masalan faqat
         # do'kon mahsulotlari) natijalari hammasini egallab olmasin
-        per_variant: List[List[Candidate]] = []
-        seen: Set[str] = set()
-        for variant in query_variants(query):
-            found_v: List[Candidate] = []
+        variants = query_variants(query)
+
+        async def safe(coro, variant):
+            try:
+                return await coro
+            except (httpx.HTTPError, ValueError, KeyError) as e:
+                log.warning("Foto qidiruvida xato (%s): %r", variant, e)
+                return []
+
+        # Barcha so'zlar va manbalar PARALLEL so'raladi (ketma-ket emas) — qidiruv 1-3 soniya
+        jobs = []
+        for variant in variants:
             sources = [self._openverse(variant), self._wikimedia(variant)]
             if self.pexels_key:
                 sources.insert(0, self._pexels(variant))
-            for coro in sources:
-                try:
-                    found = await coro
-                except (httpx.HTTPError, ValueError, KeyError) as e:
-                    log.warning("Foto qidiruvida xato (%s): %r", variant, e)
-                    continue
+            jobs.append(asyncio.gather(*(safe(c, variant) for c in sources)))
+        per_variant: List[List[Candidate]] = []
+        seen: Set[str] = set()
+        for found_lists in await asyncio.gather(*jobs):
+            found_v: List[Candidate] = []
+            for found in found_lists:
                 for c in found:
                     if c.url in seen or BAD_WORDS.search(f"{c.title} {c.creator} {c.page_url}"):
                         continue

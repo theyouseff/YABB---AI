@@ -14,7 +14,7 @@ from sqlalchemy import select
 from .ai import FoodRecognizerChain
 from .dish_images import DishImageWorker
 from .models import User
-from .services import ensure_today_plan
+from .services import ensure_next_variant, ensure_today_plan
 
 log = logging.getLogger(__name__)
 
@@ -42,6 +42,7 @@ class PlanScheduler:
     async def _ensure(self, user_id: int) -> None:
         try:
             await ensure_today_plan(self.sessionmaker, self.chain, user_id, self.images)
+            await ensure_next_variant(self.sessionmaker, self.chain, user_id, self.images)
         finally:
             self.inflight.discard(user_id)
 

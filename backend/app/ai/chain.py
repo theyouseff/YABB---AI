@@ -4,7 +4,7 @@ import asyncio
 import logging
 import time
 from dataclasses import dataclass, field
-from typing import Callable, Generic, List, Optional, Sequence, TypeVar
+from typing import AsyncIterator, Callable, Generic, List, Optional, Sequence, TypeVar
 
 from .base import FoodProvider, ProviderError
 from .schemas import FoodResult
@@ -51,6 +51,42 @@ class FoodRecognizerChain:
     def __init__(self, providers: Sequence[FoodProvider], timeout_seconds: float = 25.0):
         self.providers = list(providers)
         self.timeout_seconds = timeout_seconds
+
+    def prefer(self, models: Sequence[str]) -> "FoodRecognizerChain":
+        """Shu modellar birinchi turadigan nusxa (masalan tezkor so'rovlar uchun yengil modellar)."""
+        rank = {m: i for i, m in enumerate(models)}
+        ordered = sorted(self.providers, key=lambda p: rank.get(p.model, len(rank)))
+        return FoodRecognizerChain(ordered, self.timeout_seconds)
+
+    async def stream(self, system: str, user: str, temperature: float = 0.8, timeout_seconds: Optional[float] = None,
+                     attempts: Optional[List[Attempt]] = None) -> AsyncIterator[str]:
+        """Matnni bo'lak-bo'lak beradi. Provayder birinchi bo'lakdan OLDIN yiqilsa — keyingisiga o'tiladi;
+        bo'laklar kela boshlagandan keyin yiqilsa — ProviderError (chaqiruvchi zaxira yo'lini tanlaydi).
+        `attempts` ro'yxatiga urinishlar yoziladi."""
+        attempts = attempts if attempts is not None else []
+        timeout = timeout_seconds or self.timeout_seconds
+        for provider in self.providers:
+            started = time.perf_counter()
+            got_any = False
+            try:
+                agen = provider.stream_text(system, user, temperature).__aiter__()
+                while True:
+                    try:
+                        chunk = await asyncio.wait_for(agen.__anext__(), timeout=timeout)
+                    except StopAsyncIteration:
+                        break
+                    got_any = True
+                    yield chunk
+            except (ProviderError, asyncio.TimeoutError) as e:
+                error = str(e)[:500] or f"{timeout}s timeout"
+                attempts.append(Attempt(provider.name, provider.model, False, _ms(started), error))
+                log.warning("AI provayder %s (oqim) ishlamadi: %s", provider.name, error)
+                if got_any:
+                    raise ProviderError(provider.name, error)
+                continue
+            attempts.append(Attempt(provider.name, provider.model, True, _ms(started)))
+            return
+        raise AllProvidersFailed(attempts)
 
     async def recognize(self, image: bytes, mime_type: str = "image/jpeg") -> RecognitionOutcome:
         attempts: List[Attempt] = []

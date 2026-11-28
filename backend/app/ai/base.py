@@ -3,7 +3,7 @@ from __future__ import annotations
 import json
 import re
 from abc import ABC, abstractmethod
-from typing import Optional, Any, Dict
+from typing import Any, AsyncIterator, Dict, Optional
 
 import httpx
 from pydantic import ValidationError
@@ -52,6 +52,11 @@ class FoodProvider(ABC):
             raise ProviderError(self.name, f"timeout: {e!r}") from e
         except httpx.HTTPError as e:
             raise ProviderError(self.name, f"tarmoq xatosi: {e!r}") from e
+
+    async def stream_text(self, system: str, user: str, temperature: float = 0.8,
+                          json_output: bool = True) -> AsyncIterator[str]:
+        """Oqim qo'llamaydigan provayder — butun javob bitta bo'lak bo'lib keladi."""
+        yield await self.generate_text(system, user, temperature, json_output)
 
     async def recognize(self, image: bytes, mime_type: str = "image/jpeg") -> FoodResult:
         try:

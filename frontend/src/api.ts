@@ -1,6 +1,6 @@
 import { tg } from "./telegram";
 import type {
-  ChatMessage, Day, DayPlan, Dish, DishEaten, FavoriteIn, Me, Meal, MeUpdate, Plan, ProfileIn, RecognizeResult, Water, Week, Weight,
+  ChatMessage, Day, DayPlan, PlanMeal, Dish, DishEaten, FavoriteIn, Me, Meal, MeUpdate, Plan, ProfileIn, RecognizeResult, Water, Week, Weight,
   WeightSaved,
 } from "./types";
 
@@ -37,6 +37,42 @@ async function request<T>(path: string, init: RequestInit = {}): Promise<T> {
     throw new ApiError(res.status, detail);
   }
   return body as T;
+}
+
+/** Ratsionni oqim bilan tuzish: har bir taom tayyor bo'lishi bilan onMeal, oxirida to'liq ratsion.
+ *  Tayyor variant bo'lsa — natija darhol keladi. */
+export async function streamPlan(products: string, onMeal: (m: PlanMeal) => void): Promise<DayPlan> {
+  const headers = new Headers({ "Content-Type": "application/json" });
+  if (tg?.initData) headers.set("Authorization", `tma ${tg.initData}`);
+  let res: Response;
+  try {
+    res = await fetch(`${API_URL}/api/plan/today/stream`, { method: "POST", headers, body: JSON.stringify({ products }) });
+  } catch {
+    throw new ApiError(0, "Internet aloqasi yo'q. Qayta urinib ko'ring.");
+  }
+  if (!res.ok || !res.body) {
+    const body = await res.json().catch(() => null);
+    throw new ApiError(res.status, typeof body?.detail === "string" ? body.detail : "Xatolik yuz berdi");
+  }
+  const reader = res.body.getReader();
+  const decoder = new TextDecoder();
+  let buf = "";
+  for (;;) {
+    const { value, done } = await reader.read();
+    buf += decoder.decode(value || new Uint8Array(), { stream: !done });
+    let nl: number;
+    while ((nl = buf.indexOf("\n")) >= 0) {
+      const line = buf.slice(0, nl).trim();
+      buf = buf.slice(nl + 1);
+      if (!line) continue;
+      const ev = JSON.parse(line);
+      if (ev.type === "meal") onMeal(ev.meal as PlanMeal);
+      else if (ev.type === "plan") return ev.plan as DayPlan;
+      else if (ev.type === "error") throw new ApiError(503, ev.detail || "AI vaqtincha ishlamayapti");
+    }
+    if (done) break;
+  }
+  throw new ApiError(0, "Javob to'liq kelmadi. Qayta urinib ko'ring.");
 }
 
 const json = (method: string, data: unknown): RequestInit => ({

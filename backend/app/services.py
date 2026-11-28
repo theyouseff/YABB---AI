@@ -306,56 +306,201 @@ def _plan_view(row: MealPlan, user: User, images: Optional[DishImageWorker] = No
     )
 
 
+def _swap_next_variant(row: MealPlan) -> bool:
+    """Oldindan tuzilgan variant bo'lsa — darhol almashtiramiz (AI kutilmaydi)."""
+    if not row.next_menu_json:
+        return False
+    row.menu_json, row.provider = row.next_menu_json, row.next_provider
+    row.variant += 1
+    row.eaten_json = "[]"
+    row.next_menu_json = row.next_provider = None
+    return True
+
+
+async def _plan_prompt(session: AsyncSession, user: User, day: date, row: Optional[MealPlan],
+                       products: str) -> str:
+    avoid = await _recent_dishes(session, user.id, day)
+    if row is not None:
+        avoid += DayMenu.model_validate_json(row.menu_json).dish_titles()
+    variant = 0 if row is None else row.variant + 1
+    return build_user_prompt(user, day, avoid, variant, products)
+
+
+def _log_attempts(session: AsyncSession, user_id: int, attempts) -> None:
+    for a in attempts:
+        session.add(AILog(user_id=user_id, kind="plan", provider=a.provider, model=a.model, ok=a.ok,
+                          latency_ms=a.latency_ms, error=(a.error or None) and a.error[:1000]))
+
+
+def _store_menu(session: AsyncSession, row: Optional[MealPlan], user: User, day: date, menu: DayMenu,
+                provider: str) -> MealPlan:
+    if row is None:
+        row = MealPlan(user_id=user.id, day=day, variant=0)
+        session.add(row)
+    else:
+        row.variant += 1
+    row.menu_json = menu.model_dump_json()
+    row.eaten_json = "[]"
+    row.provider = provider
+    row.next_menu_json = row.next_provider = None  # eski tayyor variant endi mos emas — fonda qayta tuziladi
+    return row
+
+
+async def _load_plan_row(session: AsyncSession, user: User, day: date) -> Optional[MealPlan]:
+    q = select(MealPlan).where(MealPlan.user_id == user.id, MealPlan.day == day)
+    return (await session.execute(q)).scalar_one_or_none()
+
+
 async def get_today_plan(
     session: AsyncSession, chain: FoodRecognizerChain, user: User, regenerate: bool = False,
     images: Optional[DishImageWorker] = None, day: Optional[date] = None, products: str = "",
 ):
     """Bugungi (yoki `day`) ratsionni qaytaradi; yo'q bo'lsa (yoki "boshqa variant" so'ralsa) AI bilan tuzadi.
+    "Boshqa variant" uchun fonda tayyorlab qo'yilgan variant bo'lsa — u darhol almashtiriladi.
     `products` — foydalanuvchida bor mahsulotlar: ratsion faqat ulardan tuziladi (yangi variant hisoblanadi)."""
-    products = " ".join((products or "").split())[:500]
-    regenerate = regenerate or bool(products)
     if user.onboarded_at is None:
         raise NotOnboarded()
-    tz = user_tz(user.timezone)
-    today = day or local_today(tz)
+    products = " ".join((products or "").split())[:500]
+    regenerate = regenerate or bool(products)
+    today = day or local_today(user_tz(user.timezone))
 
     async with _lock_for(user.id):
-        q = select(MealPlan).where(MealPlan.user_id == user.id, MealPlan.day == today)
-        row = (await session.execute(q)).scalar_one_or_none()
+        row = await _load_plan_row(session, user, today)
         if row is not None and not regenerate:
             return _plan_view(row, user, images, await favorite_ids(session, user.id))
         if row is not None and row.variant >= MAX_PLAN_VARIANTS:
             raise NoVariantsLeft()
+        if row is not None and not products and _swap_next_variant(row):
+            await session.commit()
+            return _plan_view(row, user, images, await favorite_ids(session, user.id))
 
-        avoid = await _recent_dishes(session, user.id, today)
-        variant = 0 if row is None else row.variant + 1
-        if row is not None:
-            avoid += DayMenu.model_validate_json(row.menu_json).dish_titles()
-        prompt = build_user_prompt(user, today, avoid, variant, products)
+        prompt = await _plan_prompt(session, user, today, row, products)
         try:
             out = await chain.generate(PLAN_SYSTEM_PROMPT, prompt, parse_menu, temperature=0.9,
                                        timeout_seconds=PLAN_TIMEOUT)
             attempts = out.attempts
         except AllProvidersFailed as e:
             out, attempts = None, e.attempts
-        for a in attempts:
-            session.add(AILog(user_id=user.id, kind="plan", provider=a.provider, model=a.model, ok=a.ok,
-                              latency_ms=a.latency_ms, error=(a.error or None) and a.error[:1000]))
+        _log_attempts(session, user.id, attempts)
         if out is None:
             await session.commit()
             raise AIUnavailable()
 
         menu = fit_to_target(out.value, user.daily_kcal_goal)
         menu.products = products
-        if row is None:
-            row = MealPlan(user_id=user.id, day=today)
-            session.add(row)
-        row.menu_json = menu.model_dump_json()
-        row.eaten_json = "[]"
-        row.variant = variant
-        row.provider = out.provider
+        row = _store_menu(session, row, user, today, menu, out.provider)
         await session.commit()
         return _plan_view(row, user, images, await favorite_ids(session, user.id))
+
+
+def _meal_preview(index: int, pm: PlanMeal, images: Optional[DishImageWorker]) -> dict:
+    """Oqim paytida (butun ratsion tayyor bo'lmasdan) ko'rsatiladigan taom kartasi."""
+    from .mealplan import PlanMealOut
+
+    enqueue_dish_image(pm, images)
+    return PlanMealOut(
+        index=index, type=pm.type, label=MEAL_LABEL[pm.type], title=pm.title, time=pm.time, note=pm.note,
+        items=pm.items, steps=pm.steps, image_url=dish_image_url(pm, images),
+        image_credit=dish_image_credit(pm, images), image_pending=dish_image_url(pm, images) is None,
+        eaten=False, key=pm.key, **pm.macros(),
+    ).model_dump(mode="json")
+
+
+async def stream_today_plan(
+    session: AsyncSession, chain: FoodRecognizerChain, user: User, images: Optional[DishImageWorker] = None,
+    products: str = "",
+):
+    """Ratsionni oqim bilan tuzadi: har bir taom tayyor bo'lishi bilan {"type": "meal"} hodisasi,
+    oxirida {"type": "plan"} (to'liq, porsiyalari me'yorga moslangan). Tayyor variant bo'lsa — darhol "plan".
+    Xatolar (NotOnboarded, NoVariantsLeft, AIUnavailable) birinchi hodisadan OLDIN ko'tariladi."""
+    from .ai import ProviderError
+    from .mealplan import MealStreamParser
+
+    if user.onboarded_at is None:
+        raise NotOnboarded()
+    products = " ".join((products or "").split())[:500]
+    today = local_today(user_tz(user.timezone))
+
+    async with _lock_for(user.id):
+        row = await _load_plan_row(session, user, today)
+        if row is not None and row.variant >= MAX_PLAN_VARIANTS:
+            raise NoVariantsLeft()
+        if row is not None and not products and _swap_next_variant(row):
+            await session.commit()
+            yield {"type": "plan", "plan": _plan_view(row, user, images, await favorite_ids(session, user.id))
+                   .model_dump(mode="json")}
+            return
+
+        prompt = await _plan_prompt(session, user, today, row, products)
+        attempts: list = []
+        parser, text, shown, menu, provider = MealStreamParser(), "", 0, None, None
+        try:
+            async for chunk in chain.stream(PLAN_SYSTEM_PROMPT, prompt, temperature=0.9,
+                                            timeout_seconds=PLAN_TIMEOUT, attempts=attempts):
+                text += chunk
+                for obj in parser.feed(chunk):
+                    try:
+                        pm = PlanMeal.model_validate(obj)
+                    except ValueError:
+                        continue
+                    yield {"type": "meal", "meal": _meal_preview(shown, pm, images)}
+                    shown += 1
+            menu = parse_menu(text)
+            provider = next((a.provider for a in reversed(attempts) if a.ok), None)
+        except (ProviderError, AllProvidersFailed, ValueError) as e:
+            log.warning("Ratsion oqimi muvaffaqiyatsiz (%r) — oddiy so'rov bilan qayta", e)
+            try:
+                out = await chain.generate(PLAN_SYSTEM_PROMPT, prompt, parse_menu, temperature=0.9,
+                                           timeout_seconds=PLAN_TIMEOUT)
+                attempts += out.attempts
+                menu, provider = out.value, out.provider
+            except AllProvidersFailed as e2:
+                attempts += e2.attempts
+        _log_attempts(session, user.id, attempts)
+        if menu is None:
+            await session.commit()
+            yield {"type": "error", "detail": str(AIUnavailable())}
+            return
+        menu = fit_to_target(menu, user.daily_kcal_goal)
+        menu.products = products
+        row = _store_menu(session, row, user, today, menu, provider)
+        await session.commit()
+        yield {"type": "plan", "plan": _plan_view(row, user, images, await favorite_ids(session, user.id))
+               .model_dump(mode="json")}
+
+
+async def ensure_next_variant(sessionmaker, chain: FoodRecognizerChain, user_id: int,
+                              images: Optional[DishImageWorker] = None) -> bool:
+    """Fon vazifasi: bugungi ratsion uchun keyingi variantni oldindan tuzib qo'yadi (rasmlari bilan) —
+    "Boshqa variant" bosilganda kutish bo'lmaydi."""
+    async with sessionmaker() as session:
+        user = await session.get(User, user_id)
+        if user is None or user.onboarded_at is None:
+            return False
+        today = local_today(user_tz(user.timezone))
+        row = await _load_plan_row(session, user, today)
+        if row is None or row.next_menu_json or row.variant >= MAX_PLAN_VARIANTS:
+            return False
+        variant_before = row.variant
+        prompt = await _plan_prompt(session, user, today, row, "")
+        try:
+            out = await chain.generate(PLAN_SYSTEM_PROMPT, prompt, parse_menu, temperature=0.9,
+                                       timeout_seconds=PLAN_TIMEOUT)
+        except AllProvidersFailed as e:
+            _log_attempts(session, user.id, e.attempts)
+            await session.commit()
+            return False
+        _log_attempts(session, user.id, out.attempts)
+        menu = fit_to_target(out.value, user.daily_kcal_goal)
+        await session.refresh(row)
+        if row.variant != variant_before or row.next_menu_json:  # bu orada foydalanuvchi o'zi almashtirgan
+            await session.commit()
+            return False
+        row.next_menu_json, row.next_provider = menu.model_dump_json(), out.provider
+        await session.commit()
+        for m in menu.meals:  # rasmlar ham oldindan topilsin
+            enqueue_dish_image(m, images)
+        return True
 
 
 async def eat_plan_meal(session: AsyncSession, user: User, index: int,

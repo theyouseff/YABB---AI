@@ -20,6 +20,16 @@ def get_chain(request: Request) -> FoodRecognizerChain:
     return request.app.state.chain
 
 
+def get_fast_chain(request: Request) -> FoodRecognizerChain:
+    return getattr(request.app.state, "fast_chain", None) or request.app.state.chain
+
+
+def schedule_plan_prep(request: Request, user_id: int) -> None:
+    """Fonda: bugungi ratsion + keyingi variant (rasmlari bilan) oldindan tayyorlansin."""
+    if request.app.state.settings.background_jobs:
+        request.app.state.scheduler.schedule(user_id)
+
+
 def get_images(request: Request):
     return request.app.state.images
 

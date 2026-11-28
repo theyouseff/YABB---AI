@@ -794,3 +794,15 @@ svg { display: block; flex-shrink: 0; }
 .products-input::placeholder { color: var(--hint); }
 .products-quick { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 18px; }
 .products-foot { text-align: center; margin-top: 10px; font-size: 12px; }
+
+/* --- Ratsion oqim bilan tuzilayotganda --- */
+.stream-status { display: flex; align-items: center; gap: 10px; margin: 2px 2px var(--s3); font-size: 15px; font-weight: 600; }
+.stream-count { margin-left: auto; font-size: 13px; font-weight: 500; color: var(--hint); }
+.stream-dot { width: 10px; height: 10px; border-radius: 50%; background: var(--accent); box-shadow: 0 0 12px rgba(255, 122, 26, .8);
+  animation: stream-pulse 1s ease-in-out infinite; }
+@keyframes stream-pulse { 50% { opacity: .35; transform: scale(.8); } }
+.stream-meal { animation: stream-in .35s var(--ease) both; }
+@keyframes stream-in { from { opacity: 0; transform: translateY(12px); } }
+/* Ratsion tugaguncha "Yedim" va yurakcha bosilmaydi */
+.stream-meal .btn, .stream-meal .heart-btn { display: none; }
+@media (prefers-reduced-motion: reduce) { .stream-dot, .stream-meal { animation: none; } }
