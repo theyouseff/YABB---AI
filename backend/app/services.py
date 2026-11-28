@@ -19,7 +19,7 @@ from .images import BadImage, prepare_image
 from .media import dish_rel, meal_photo_bytes, media_url, new_meal_rel
 from .mealplan import SYSTEM_PROMPT as PLAN_SYSTEM_PROMPT
 from .mealplan import MEAL_LABEL, DayMenu, PlanItem, PlanMeal, build_user_prompt, fit_to_target, item_per_100g, parse_menu, plan_out
-from .models import AILog, ChatMessage, Meal, MealPlan, User
+from .models import AILog, ChatMessage, FavoriteDish, Meal, MealPlan, User
 from .schemas import Totals
 from .telegram_auth import TelegramUser
 from .timeutil import day_bounds_utc, local_today, user_tz
@@ -29,7 +29,8 @@ log = logging.getLogger(__name__)
 __all__ = [
     "AIUnavailable", "MAX_PLAN_VARIANTS", "NotOnboarded", "NoVariantsLeft",
     "ChatLimitReached", "ask_trainer", "chat_history", "clear_chat",
-    "eat_plan_meal", "ensure_today_plan", "get_today_plan", "reset_today_plan_if_untouched", "BadImage", "LimitReached", "RecognitionResult", "TooLarge",
+    "dish_image_credit", "dish_image_url", "eat_plan_meal", "enqueue_dish_image", "ensure_today_plan",
+    "favorite_ids", "log_dish", "get_today_plan", "reset_today_plan_if_untouched", "BadImage", "LimitReached", "RecognitionResult", "TooLarge",
     "delete_meal", "get_or_create_user", "get_own_meal", "meals_between",
     "recognize_and_save", "today_meals", "totals_of", "update_meal_grams", "used_today",
 ]
@@ -250,30 +251,58 @@ def _dish_rel(m: PlanMeal) -> str:
     return dish_rel(m.photo_query or m.title)
 
 
-def _plan_view(row: MealPlan, user: User, images: Optional[DishImageWorker] = None):
-    menu = DayMenu.model_validate_json(row.menu_json)
+def enqueue_dish_image(m: PlanMeal, images: Optional[DishImageWorker]) -> None:
+    """Rasmi hali yo'q taom navbatga qo'yiladi (masalan server qayta ishga tushgan bo'lsa)."""
     if images is not None:
-        # Rasmi hali yo'q taomlar navbatga qo'yiladi (masalan server qayta ishga tushgan bo'lsa)
-        for m in menu.meals:
-            images.enqueue(_dish_rel(m), m.photo_query or m.title, m.title, ", ".join(i.name for i in m.items))
+        images.enqueue(_dish_rel(m), m.photo_query or m.title, m.title, ", ".join(i.name for i in m.items))
 
-    def image_url(m: PlanMeal) -> Optional[str]:
-        rel = _dish_rel(m)
-        return media_url(rel) if images is not None and images.exists(rel) else None
 
-    def image_credit(m: PlanMeal) -> Optional[str]:
-        c = images.credit(_dish_rel(m)) if images is not None else None
-        if not c:
-            return None
-        if c.get("source") == "ai":
-            return "AI yaratgan rasm"
-        return " · ".join(x for x in (c.get("creator"), c.get("license"), c.get("source")) if x)[:120] or None
+def dish_image_url(m: PlanMeal, images: Optional[DishImageWorker]) -> Optional[str]:
+    rel = _dish_rel(m)
+    return media_url(rel) if images is not None and images.exists(rel) else None
 
+
+def dish_image_credit(m: PlanMeal, images: Optional[DishImageWorker]) -> Optional[str]:
+    c = images.credit(_dish_rel(m)) if images is not None else None
+    if not c:
+        return None
+    if c.get("source") == "ai":
+        return "AI yaratgan rasm"
+    return " · ".join(x for x in (c.get("creator"), c.get("license"), c.get("source")) if x)[:120] or None
+
+
+async def favorite_ids(session: AsyncSession, user_id: int) -> Dict[str, int]:
+    """Sevimli taomlar: key → favorite id."""
+    q = select(FavoriteDish.key, FavoriteDish.id).where(FavoriteDish.user_id == user_id)
+    return {k: i for k, i in (await session.execute(q)).all()}
+
+
+def log_dish(session: AsyncSession, user: User, pm: PlanMeal) -> Meal:
+    """Butun taom (masalan nonushta) bitta yozuv bo'lib bugungi ro'yxatga qo'shiladi (commit qilinmaydi).
+    Gramm keyin o'zgartirilsa — qiymatlar proporsional qayta hisoblanadi."""
+    total = PlanItem(
+        name=pm.title, grams=sum(i.grams for i in pm.items), kcal=sum(i.kcal for i in pm.items),
+        p=sum(i.p for i in pm.items), f=sum(i.f for i in pm.items), c=sum(i.c for i in pm.items),
+    )
+    meal = Meal(user_id=user.id, name=pm.title[:200], grams=round(total.grams), source="plan",
+                eaten_at=utcnow(), photo=_dish_rel(pm), **item_per_100g(total))
+    meal.recalc()
+    session.add(meal)
+    return meal
+
+
+def _plan_view(row: MealPlan, user: User, images: Optional[DishImageWorker] = None,
+               favorites: Optional[Dict[str, int]] = None):
+    menu = DayMenu.model_validate_json(row.menu_json)
+    for m in menu.meals:
+        enqueue_dish_image(m, images)
+    favs = favorites or {}
     return plan_out(
         menu, row.day, user.daily_kcal_goal,
         json.loads(row.eaten_json or "[]"), max(0, MAX_PLAN_VARIANTS - row.variant), row.provider,
-        image_url=image_url, image_credit=image_credit,
+        image_url=lambda m: dish_image_url(m, images), image_credit=lambda m: dish_image_credit(m, images),
         image_pending=lambda m: images is not None and images.is_pending(_dish_rel(m)),
+        favorite_id=lambda m: favs.get(m.key),
     )
 
 
@@ -291,7 +320,7 @@ async def get_today_plan(
         q = select(MealPlan).where(MealPlan.user_id == user.id, MealPlan.day == today)
         row = (await session.execute(q)).scalar_one_or_none()
         if row is not None and not regenerate:
-            return _plan_view(row, user, images)
+            return _plan_view(row, user, images, await favorite_ids(session, user.id))
         if row is not None and row.variant >= MAX_PLAN_VARIANTS:
             raise NoVariantsLeft()
 
@@ -322,7 +351,7 @@ async def get_today_plan(
         row.variant = variant
         row.provider = out.provider
         await session.commit()
-        return _plan_view(row, user, images)
+        return _plan_view(row, user, images, await favorite_ids(session, user.id))
 
 
 async def eat_plan_meal(session: AsyncSession, user: User, index: int,
@@ -338,23 +367,13 @@ async def eat_plan_meal(session: AsyncSession, user: User, index: int,
         raise LookupError("Bunday ovqat yo'q")
     eaten = set(json.loads(row.eaten_json or "[]"))
     if index in eaten:
-        return _plan_view(row, user, images), []
+        return _plan_view(row, user, images, await favorite_ids(session, user.id)), []
 
-    # Butun ovqat (masalan nonushta) bitta yozuv bo'lib qo'shiladi; gramm o'zgartirilsa — proporsional
-    pm = menu.meals[index]
-    total = PlanItem(
-        name=pm.title, grams=sum(i.grams for i in pm.items), kcal=sum(i.kcal for i in pm.items),
-        p=sum(i.p for i in pm.items), f=sum(i.f for i in pm.items), c=sum(i.c for i in pm.items),
-    )
-    meal = Meal(user_id=user.id, name=pm.title[:200], grams=round(total.grams), source="plan",
-                eaten_at=utcnow(), photo=_dish_rel(pm), **item_per_100g(total))
-    meal.recalc()
-    session.add(meal)
-    added: List[Meal] = [meal]
+    added: List[Meal] = [log_dish(session, user, menu.meals[index])]
     eaten.add(index)
     row.eaten_json = json.dumps(sorted(eaten))
     await session.commit()
-    return _plan_view(row, user, images), added
+    return _plan_view(row, user, images, await favorite_ids(session, user.id)), added
 
 
 async def reset_today_plan_if_untouched(session: AsyncSession, user: User) -> None:

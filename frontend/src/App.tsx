@@ -1,16 +1,23 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { api, ApiError } from "./api";
-import { IconCamera, IconChart, IconChat, IconPlan, IconSettings, IconToday, Toast, useToast } from "./components";
+import { IconChart, IconChat, IconHome, IconPlan, IconGear, IconUser, Toast, useToast } from "./components";
 import { compressImage } from "./image";
 import Onboarding from "./Onboarding";
 import { forgetPlan, PlanPage, prefetchPlan } from "./PlanPage";
 import { TrainerPage } from "./TrainerPage";
-import { HistoryPage, SettingsPage, TodayPage } from "./pages";
-import { AnalyzeSheet, EditMealSheet, type AnalyzeState } from "./sheets";
+import { HistoryPage, ProfilePage, TodayPage } from "./pages";
+import { AnalyzeSheet, EditMealSheet, NotificationsSheet, WaterSheet, WeightSheet, type AnalyzeState } from "./sheets";
 import { haptic, insideTelegram } from "./telegram";
-import type { Day, Me, Meal } from "./types";
+import type { Day, Me, Meal, Water } from "./types";
 
 type Tab = "today" | "plan" | "trainer" | "history" | "settings";
+type Tool = "notifications" | "water" | "weight";
+
+const noop = () => undefined;
+const TODAY_STUB = {
+  me: {} as Me, day: null, water: null,
+  onEdit: noop, onAddMeal: noop, onOpenPlan: noop, onWater: noop, onWeight: noop, onBell: noop,
+};
 
 export default function App() {
   const [tab, setTab] = useState<Tab>("today");
@@ -21,11 +28,14 @@ export default function App() {
   const [editing, setEditing] = useState<Meal | null>(null);
   const [refreshKey, setRefreshKey] = useState(0);
   const [editProfile, setEditProfile] = useState(false);
+  const [water, setWater] = useState<Water | null>(null);
+  const [tool, setTool] = useState<Tool | null>(null);
   const fileRef = useRef<HTMLInputElement>(null);
   const toast = useToast();
 
   const reloadDay = useCallback(() => {
     api.day().then(setDay).catch(() => undefined);
+    api.water().then(setWater).catch(() => undefined);
     setRefreshKey((k) => k + 1);
   }, []);
 
@@ -35,6 +45,7 @@ export default function App() {
         setMe(m);
         setDay(d);
         if (m.onboarded) prefetchPlan().catch(() => undefined); // Ratsion bo'limi kirishi bilan tayyor tursin
+        api.water().then(setWater).catch(() => undefined);
       })
       .catch((e) => {
         if (e instanceof ApiError && e.status === 401) {
@@ -85,6 +96,8 @@ export default function App() {
     setAnalyze((a) => { if (a) URL.revokeObjectURL(a.preview); return null; });
   }, []);
   const closeEdit = useCallback(() => setEditing(null), []);
+  const closeTool = useCallback(() => setTool(null), []);
+  const showError = useCallback((text: string) => toast.show({ text, error: true }), [toast.show]);
 
   // Natija oynasidagi ovqatni tahrirlaganda u yerda ham yangilansin
   const patchAnalyze = (fn: (meals: Meal[]) => Meal[]) =>
@@ -94,7 +107,7 @@ export default function App() {
     return (
       <div className="app">
         <div className="card empty" style={{ marginTop: 40 }}>
-          <div className="icon-circle"><IconSettings /></div>
+          <div className="icon-circle"><IconGear /></div>
           <p>{fatal}</p>
         </div>
       </div>
@@ -125,53 +138,85 @@ export default function App() {
   }
 
   return (
-    <div className={`app ${tab === "today" ? "has-fab" : ""}`}>
+    <div className="app">
       {!me ? (
-        <TodayPage me={{} as Me} day={null} onEdit={() => undefined} />
+        <TodayPage {...TODAY_STUB} />
       ) : tab === "today" ? (
-        <TodayPage me={me} day={day} onEdit={setEditing} />
+        <TodayPage
+          me={me}
+          day={day}
+          water={water}
+          onEdit={setEditing}
+          onAddMeal={pickPhoto}
+          onOpenPlan={() => setTab("plan")}
+          onWater={() => setTool("water")}
+          onWeight={() => setTool("weight")}
+          onBell={() => setTool("notifications")}
+        />
       ) : tab === "plan" ? (
         <PlanPage
           onEaten={(kcal) => { reloadDay(); toast.show({ text: `+${Math.round(kcal)} kkal qo'shildi` }); }}
-          onError={(text) => toast.show({ text, error: true })}
+          onError={showError}
         />
       ) : tab === "trainer" ? (
-        <TrainerPage name={me.first_name} />
+        <TrainerPage />
       ) : tab === "history" ? (
         <HistoryPage me={me} refreshKey={refreshKey} />
       ) : (
-        <SettingsPage
+        <ProfilePage
           me={me}
           onEditProfile={() => setEditProfile(true)}
           onSaved={(m) => { setMe(m); reloadDay(); toast.show({ text: "Saqlandi" }); }}
-          onError={(text) => toast.show({ text, error: true })}
+          onError={showError}
         />
       )}
 
       <input ref={fileRef} type="file" accept="image/*" hidden onChange={onFile} />
 
-      {tab === "today" && me && (
-        <button className="fab" onClick={pickPhoto}>
-          <IconCamera /> Ovqatni rasmga olish
-        </button>
-      )}
-
       <nav className="tabbar">
         <div className="tabbar-inner">
           {([
-            ["today", "Bugun", <IconToday key="i" />],
+            ["today", "Bugun", <IconHome key="i" filled={tab === "today"} />],
             ["plan", "Ratsion", <IconPlan key="i" />],
             ["trainer", "Trener", <IconChat key="i" />],
             ["history", "Tarix", <IconChart key="i" />],
-            ["settings", "Profil", <IconSettings key="i" />],
+            ["settings", "Profil", <IconUser key="i" filled={tab === "settings"} />],
           ] as const).map(([id, label, icon]) => (
-            <button key={id} className={`tab ${tab === id ? "active" : ""}`} onClick={() => { haptic.tap(); setTab(id); }}>
+            <button
+              key={id} className={`tab ${tab === id ? "active" : ""}`} aria-current={tab === id ? "page" : undefined}
+              onClick={() => { haptic.tap(); setTab(id); }}
+            >
               {icon}
               {label}
             </button>
           ))}
         </div>
       </nav>
+
+      {me && tool === "notifications" && (
+        <NotificationsSheet me={me} onClose={closeTool} onSaved={setMe} onError={showError} />
+      )}
+      {me && tool === "water" && (
+        <WaterSheet water={water} fallbackGoal={me.water_goal_ml || 2000} onClose={closeTool} onChange={setWater} onError={showError} />
+      )}
+      {me && tool === "weight" && (
+        <WeightSheet
+          me={me}
+          onClose={closeTool}
+          onError={showError}
+          onSaved={(m) => {
+            setMe(m);
+            setTool(null);
+            reloadDay();
+            // me'yor o'zgargan bo'lishi mumkin — ratsion qayta tuzilsin
+            if (m.daily_kcal_goal !== me.daily_kcal_goal) {
+              forgetPlan();
+              setTimeout(() => prefetchPlan().catch(() => undefined), 1500);
+            }
+            toast.show({ text: "Vazn saqlandi" });
+          }}
+        />
+      )}
 
       {analyze && !editing && (
         <AnalyzeSheet

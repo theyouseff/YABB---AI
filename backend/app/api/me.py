@@ -13,6 +13,7 @@ from ..models import User
 from ..nutrition import Plan, calculate_plan
 from ..schemas import MeOut, MeUpdate, PlanOut, ProfileIn, ProfileSaved
 from ..services import reset_today_plan_if_untouched
+from ..tracking import log_profile_weight, water_goal_ml
 
 router = APIRouter(tags=["profil"])
 
@@ -21,6 +22,7 @@ def to_me(user: User) -> MeOut:
     out = MeOut.model_validate(user)
     out.onboarded = user.onboarded_at is not None
     out.age = date.today().year - user.birth_year if user.birth_year else None
+    out.water_goal_ml = water_goal_ml(user.weight_kg)
     return out
 
 
@@ -47,6 +49,8 @@ async def update_me(
     session: AsyncSession = Depends(get_session),
 ):
     for field, value in body.model_dump(exclude_unset=True).items():
+        if field == "summary_enabled" and value is None:
+            continue  # ustun NULL bo'la olmaydi
         setattr(user, field, value)
     await session.commit()
     return to_me(user)
@@ -84,6 +88,7 @@ async def save_profile(
     user.carbs_goal = plan.carbs_g
     if user.onboarded_at is None:
         user.onboarded_at = utcnow()
+    await log_profile_weight(session, user)  # vazn grafigi uchun
     await session.commit()
     # Me'yor o'zgardi — bugungi ratsion (agar hali hech narsa yeyilmagan bo'lsa) yangidan tuziladi
     await reset_today_plan_if_untouched(session, user)

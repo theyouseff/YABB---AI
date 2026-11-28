@@ -29,9 +29,13 @@ export function initTelegram() {
   if (!tg) return;
   tg.ready();
   tg.expand();
-  tg.setHeaderColor?.("secondary_bg_color");
-  tg.setBackgroundColor?.("secondary_bg_color");
-  if (tg.colorScheme === "dark") document.documentElement.dataset.theme = "dark";
+  // Ilova doim to'q "sport" uslubida — Telegram sarlavhasi va foni ham shu rangda
+  try {
+    tg.setHeaderColor?.("#0a0a0c");
+    tg.setBackgroundColor?.("#0a0a0c");
+  } catch {
+    /* eski Telegram versiyalari hex rangni qo'llamaydi */
+  }
 }
 
 export const haptic = {

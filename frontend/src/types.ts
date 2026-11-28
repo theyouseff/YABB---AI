@@ -18,7 +18,13 @@ export interface Me {
   target_weight_kg: number | null;
   pace: Pace | null;
   activity: Activity | null;
+  /** Kun yakuni hisoboti (botda har kuni 21:30) */
+  summary_enabled: boolean;
+  /** Kunlik suv me'yori, ml */
+  water_goal_ml: number;
 }
+
+export type MeUpdate = Partial<Pick<Me, "daily_kcal_goal" | "protein_goal" | "fat_goal" | "carbs_goal" | "summary_enabled">>;
 
 export type Sex = "male" | "female";
 export type Goal = "lose" | "maintain" | "gain";
@@ -125,6 +131,9 @@ export interface PlanMeal {
   fat: number;
   carbs: number;
   eaten: boolean;
+  /** Taomning barqaror kaliti (sevimlilar/retseptlar bilan bog'lanadi) */
+  key: string;
+  favorite_id: number | null;
 }
 
 export interface DayPlan {
@@ -145,4 +154,55 @@ export interface ChatMessage {
   role: "user" | "assistant";
   content: string;
   created_at: string;
+}
+
+/* ---------- Suv ---------- */
+export interface Water {
+  date: string;
+  ml: number;
+  goal_ml: number;
+}
+
+/* ---------- Vazn ---------- */
+export interface WeightEntry {
+  date: string;
+  kg: number;
+}
+
+export interface Weight {
+  current_kg: number | null;
+  start_kg: number | null;
+  target_kg: number | null;
+  entries: WeightEntry[];
+}
+
+export interface WeightSaved {
+  me: Me;
+  weight: Weight;
+}
+
+/* ---------- Sevimlilar va retseptlar ---------- */
+export interface Dish {
+  key: string;
+  title: string;
+  type: PlanMeal["type"];
+  label: string;
+  kcal: number;
+  protein: number;
+  fat: number;
+  carbs: number;
+  items: PlanItem[];
+  steps: string[];
+  note: string;
+  image_url: string | null;
+  image_credit: string | null;
+  favorite_id: number | null;
+  last_date: string | null;
+}
+
+export type FavoriteIn = { plan_index: number } | { recipe_key: string };
+
+export interface DishEaten {
+  added: Meal[];
+  day: Day;
 }

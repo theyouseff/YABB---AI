@@ -7,6 +7,7 @@ from typing import Callable, List, Literal, Optional, Sequence
 from pydantic import BaseModel, Field, field_validator
 
 from .ai.base import _extract_json
+from .media import dish_key
 from .models import User
 
 MealType = Literal["breakfast", "lunch", "dinner", "snack"]
@@ -52,6 +53,17 @@ class PlanMeal(BaseModel):
     @property
     def kcal(self) -> float:
         return sum(i.kcal for i in self.items)
+
+    @property
+    def key(self) -> str:
+        """Taomning barqaror identifikatori (rasm fayli nomi bilan bir xil)."""
+        return dish_key(self.photo_query or self.title)
+
+    def macros(self) -> dict:
+        return {
+            "kcal": round(self.kcal), "protein": round(sum(x.p for x in self.items), 1),
+            "fat": round(sum(x.f for x in self.items), 1), "carbs": round(sum(x.c for x in self.items), 1),
+        }
 
 
 class DayMenu(BaseModel):
@@ -191,6 +203,37 @@ class PlanMealOut(BaseModel):
     fat: float
     carbs: float
     eaten: bool
+    key: str = ""
+    favorite_id: Optional[int] = None
+
+
+class DishOut(BaseModel):
+    """Sevimlilar va retseptlar ro'yxatidagi taom."""
+
+    key: str
+    title: str
+    type: MealType
+    label: str
+    kcal: float
+    protein: float
+    fat: float
+    carbs: float
+    items: List[PlanItem]
+    steps: List[str]
+    note: str
+    image_url: Optional[str] = None
+    image_credit: Optional[str] = None
+    favorite_id: Optional[int] = None
+    last_date: Optional[date] = None
+
+
+def dish_out(m: PlanMeal, image_url: Optional[str] = None, image_credit: Optional[str] = None,
+             favorite_id: Optional[int] = None, last_date: Optional[date] = None) -> DishOut:
+    return DishOut(
+        key=m.key, title=m.title, type=m.type, label=MEAL_LABEL[m.type], items=m.items, steps=m.steps,
+        note=m.note, image_url=image_url, image_credit=image_credit, favorite_id=favorite_id,
+        last_date=last_date, **m.macros(),
+    )
 
 
 class PlanOut(BaseModel):
@@ -209,15 +252,15 @@ class PlanOut(BaseModel):
 def plan_out(menu: DayMenu, day: date, target_kcal: int, eaten: Sequence[int], variants_left: int,
              provider: Optional[str], image_url: Callable[[PlanMeal], Optional[str]] = lambda m: None,
              image_credit: Callable[[PlanMeal], Optional[str]] = lambda m: None,
-             image_pending: Callable[[PlanMeal], bool] = lambda m: False) -> PlanOut:
+             image_pending: Callable[[PlanMeal], bool] = lambda m: False,
+             favorite_id: Callable[[PlanMeal], Optional[int]] = lambda m: None) -> PlanOut:
     meals = []
     for i, m in enumerate(menu.meals):
         meals.append(PlanMealOut(
             index=i, type=m.type, label=MEAL_LABEL[m.type], title=m.title, time=m.time, note=m.note,
             items=m.items, steps=m.steps, image_url=image_url(m), image_credit=image_credit(m),
-            image_pending=image_pending(m), kcal=round(m.kcal), protein=round(sum(x.p for x in m.items), 1),
-            fat=round(sum(x.f for x in m.items), 1), carbs=round(sum(x.c for x in m.items), 1),
-            eaten=i in eaten,
+            image_pending=image_pending(m), eaten=i in eaten, key=m.key, favorite_id=favorite_id(m),
+            **m.macros(),
         ))
     return PlanOut(
         date=day, target_kcal=target_kcal,

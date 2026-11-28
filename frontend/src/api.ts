@@ -1,5 +1,8 @@
 import { tg } from "./telegram";
-import type { ChatMessage, Day, DayPlan, Me, Meal, Plan, ProfileIn, RecognizeResult, Week } from "./types";
+import type {
+  ChatMessage, Day, DayPlan, Dish, DishEaten, FavoriteIn, Me, Meal, MeUpdate, Plan, ProfileIn, RecognizeResult, Water, Week, Weight,
+  WeightSaved,
+} from "./types";
 
 export class ApiError extends Error {
   constructor(public status: number, message: string) {
@@ -44,8 +47,7 @@ const json = (method: string, data: unknown): RequestInit => ({
 
 export const api = {
   me: () => request<Me>("/me"),
-  updateMe: (data: Partial<Pick<Me, "daily_kcal_goal" | "protein_goal" | "fat_goal" | "carbs_goal">>) =>
-    request<Me>("/me", json("PATCH", data)),
+  updateMe: (data: MeUpdate) => request<Me>("/me", json("PATCH", data)),
   previewPlan: (p: ProfileIn) => request<Plan>("/profile/preview", json("POST", p)),
   saveProfile: (p: ProfileIn) => request<{ me: Me; plan: Plan }>("/profile", json("PUT", p)),
   plan: () => request<DayPlan>("/plan/today"),
@@ -55,7 +57,7 @@ export const api = {
   chatSend: (text: string) => request<{ question: ChatMessage; reply: ChatMessage }>("/chat", json("POST", { text })),
   chatClear: () => request<void>("/chat", { method: "DELETE" }),
   day: (date?: string) => request<Day>(`/stats/day${date ? `?day=${date}` : ""}`),
-  week: () => request<Week>("/stats/week"),
+  week: (days = 7) => request<Week>(`/stats/week?days=${days}`),
   recognize: (photo: Blob) => {
     const form = new FormData();
     form.append("photo", photo, "photo.jpg");
@@ -64,4 +66,21 @@ export const api = {
   updateMeal: (id: number, data: { grams?: number; name?: string }) =>
     request<Meal>(`/meals/${id}`, json("PATCH", data)),
   deleteMeal: (id: number) => request<void>(`/meals/${id}`, { method: "DELETE" }),
+
+  // Suv
+  water: () => request<Water>("/water/today"),
+  addWater: (ml: number) => request<Water>("/water", json("POST", { ml })),
+
+  // Vazn
+  weight: (days = 90) => request<Weight>(`/weight?days=${days}`),
+  saveWeight: (kg: number) => request<WeightSaved>("/weight", json("POST", { kg })),
+
+  // Sevimlilar va retseptlar
+  favorites: () => request<Dish[]>("/favorites"),
+  addFavorite: (data: FavoriteIn) => request<Dish>("/favorites", json("POST", data)),
+  removeFavorite: (id: number) => request<void>(`/favorites/${id}`, { method: "DELETE" }),
+  eatFavorite: (id: number) => request<DishEaten>(`/favorites/${id}/eat`, { method: "POST" }),
+  recipes: (q = "", limit = 60) =>
+    request<Dish[]>(`/recipes?${new URLSearchParams({ q, limit: String(limit) })}`),
+  eatRecipe: (key: string) => request<DishEaten>(`/recipes/${encodeURIComponent(key)}/eat`, { method: "POST" }),
 };

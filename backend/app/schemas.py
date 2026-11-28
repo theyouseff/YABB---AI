@@ -31,6 +31,9 @@ class MeOut(BaseModel):
     target_weight_kg: Optional[float] = None
     pace: Optional[str] = None
     activity: Optional[str] = None
+    # Sozlamalar / kuzatuv
+    summary_enabled: bool = True  # kun yakuni hisoboti botda (21:30)
+    water_goal_ml: int = 2000
 
 
 class ProfileIn(BaseModel):
@@ -97,6 +100,7 @@ class MeUpdate(BaseModel):
     carbs_goal: Optional[int] = Field(default=None, ge=0, le=2000)
     timezone: Optional[str] = None
     language: Optional[Literal["uz", "ru", "en"]] = None
+    summary_enabled: Optional[bool] = None
 
     @field_validator("timezone")
     @classmethod
@@ -211,3 +215,66 @@ class RecognizeOut(BaseModel):
     provider: str
     model: str
     remaining_today: int
+
+
+
+# ---------- Suv ----------
+
+class WaterIn(BaseModel):
+    ml: int = Field(ge=-1000, le=1000)  # manfiy — bekor qilish
+
+    @field_validator("ml")
+    @classmethod
+    def _not_zero(cls, v: int) -> int:
+        if v == 0:
+            raise ValueError("Miqdor 0 bo'lmasligi kerak")
+        return v
+
+
+class WaterOut(BaseModel):
+    date: date
+    ml: int
+    goal_ml: int
+
+
+# ---------- Vazn ----------
+
+class WeightIn(BaseModel):
+    kg: float = Field(ge=30, le=300)
+
+
+class WeightEntry(BaseModel):
+    date: date
+    kg: float
+
+
+class WeightOut(BaseModel):
+    current_kg: Optional[float] = None
+    start_kg: Optional[float] = None
+    target_kg: Optional[float] = None
+    entries: List[WeightEntry]
+
+
+class WeightSaved(BaseModel):
+    me: MeOut
+    weight: WeightOut
+
+
+# ---------- Sevimlilar / retseptlar ----------
+
+class FavoriteIn(BaseModel):
+    """Bittasi: bugungi ratsiondagi ovqat indeksi yoki retseptlar tarixidagi taom kaliti."""
+
+    plan_index: Optional[int] = Field(default=None, ge=0, le=20)
+    recipe_key: Optional[str] = Field(default=None, min_length=1, max_length=40)
+
+    @model_validator(mode="after")
+    def _exactly_one(self):
+        if (self.plan_index is None) == (self.recipe_key is None):
+            raise ValueError("plan_index yoki recipe_key — faqat bittasini yuboring")
+        return self
+
+
+class DishEatOut(BaseModel):
+    added: List[MealOut]
+    day: DayOut

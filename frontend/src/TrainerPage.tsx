@@ -1,15 +1,14 @@
 import { Fragment, useEffect, useRef, useState, type ReactNode } from "react";
 import { api, ApiError } from "./api";
-import { IconChat } from "./components";
+import { IconApple, IconArrowRight, IconCalendar, IconChat, IconDumbbell, IconSparkle } from "./components";
 import { confirmDialog, haptic } from "./telegram";
 import type { ChatMessage } from "./types";
 
-const SUGGESTIONS = [
-  "Bugun kechqurun nima yesam bo'ladi?",
-  "Qorin yog'ini qanday ketkazaman?",
-  "Uyda bajariladigan mashg'ulot rejasi tuzib ber",
-  "Kechqurun ochlik sezsam nima qilay?",
-  "Bugungi ovqatlanishimni baholab ber",
+const SUGGESTIONS: { text: string; icon: ReactNode }[] = [
+  { text: "Bugun kechqurun nima yesam bo'ladi?", icon: <IconChat /> },
+  { text: "Uyda bajariladigan mashg'ulot rejasi tuzib ber", icon: <IconDumbbell /> },
+  { text: "Qorin yog'ini qanday ketkazaman?", icon: <IconApple /> },
+  { text: "Bugungi ovqatlanishimni baholab ber", icon: <IconCalendar /> },
 ];
 
 /** **qalin** va "- " ro'yxatni xavfsiz (innerHTML'siz) ko'rsatadi */
@@ -35,7 +34,7 @@ function RichText({ text }: { text: string }) {
   return <>{blocks}</>;
 }
 
-export function TrainerPage({ name }: { name: string }) {
+export function TrainerPage() {
   const [messages, setMessages] = useState<ChatMessage[] | null>(null);
   const [text, setText] = useState("");
   const [sending, setSending] = useState(false);
@@ -89,7 +88,7 @@ export function TrainerPage({ name }: { name: string }) {
   return (
     <div className="chat">
       <div className="header">
-        <h1>AI trener</h1>
+        <h1>Trener</h1>
         {messages && messages.length > 0 && (
           <button className="text-btn" onClick={clear}>Tozalash</button>
         )}
@@ -99,13 +98,19 @@ export function TrainerPage({ name }: { name: string }) {
         <div className="skeleton" style={{ height: 120 }} />
       ) : messages.length === 0 ? (
         <div className="chat-intro">
-          <div className="icon-circle"><IconChat /></div>
-          <h2>Salom, {name}!</h2>
-          <p>Men shaxsiy trener va dietologingizman. Profilingiz, bugun yeganlaringiz va ratsioningizni bilaman — istalgan savolni bering.</p>
-          <div className="chat-intro-label">Masalan:</div>
+          <div className="coach-card">
+            <img className="coach-photo" src="/hero-coach.jpg" alt="" aria-hidden decoding="async" />
+            <div className="coach-text">
+              <div className="coach-title"><IconSparkle /> AI trener</div>
+              <p>Ovqatlanish, mashg'ulot va maqsadingiz bo'yicha shaxsiy maslahatlar beradi.</p>
+            </div>
+          </div>
           <div className="chat-suggest">
             {SUGGESTIONS.map((s) => (
-              <button key={s} className="suggest" onClick={() => send(s)}>{s}</button>
+              <button key={s.text} className="suggest" onClick={() => send(s.text)}>
+                <span className="suggest-icon">{s.icon}</span>
+                {s.text}
+              </button>
             ))}
           </div>
         </div>
@@ -130,7 +135,7 @@ export function TrainerPage({ name }: { name: string }) {
           rows={1}
           value={text}
           maxLength={2000}
-          placeholder="Savolingizni yozing…"
+          placeholder="Savolingizni yozing..."
           onChange={(e) => setText(e.target.value)}
           onKeyDown={(e) => {
             if (e.key === "Enter" && !e.shiftKey && window.matchMedia("(pointer: fine)").matches) {
@@ -140,9 +145,7 @@ export function TrainerPage({ name }: { name: string }) {
           }}
         />
         <button type="submit" className="chat-send" disabled={!text.trim() || sending} aria-label="Yuborish">
-          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round">
-            <path d="M5 12h14M13 6l6 6-6 6" />
-          </svg>
+          <IconArrowRight />
         </button>
       </form>
     </div>

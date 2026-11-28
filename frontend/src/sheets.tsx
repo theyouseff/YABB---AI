@@ -1,9 +1,11 @@
 import { useEffect, useState } from "react";
 import { api, ApiError } from "./api";
-import { MealRow, Sheet } from "./components";
+import { IconBell, IconDrop, IconScale, IconUndo, MealRow, Sheet, Switch } from "./components";
 import { n0 } from "./format";
 import { confirmDialog, haptic } from "./telegram";
-import type { Meal, RecognizeResult } from "./types";
+import type { Me, Meal, RecognizeResult, Water, Weight } from "./types";
+
+const errText = (e: unknown, fallback: string) => (e instanceof ApiError ? e.message : fallback);
 
 /* ---------- Rasm tahlili: jarayon va natija ---------- */
 export type AnalyzeState =
@@ -170,6 +172,199 @@ export function EditMealSheet({
 
       <button className="btn" disabled={!valid || busy} onClick={save}>Saqlash</button>
       <button className="btn danger" disabled={busy} onClick={remove}>O'chirish</button>
+    </Sheet>
+  );
+}
+
+/* ---------- Bildirishnomalar ---------- */
+export function NotificationsSheet({ me, onClose, onSaved, onError }: {
+  me: Me;
+  onClose: () => void;
+  onSaved: (m: Me) => void;
+  onError: (msg: string) => void;
+}) {
+  const [on, setOn] = useState(Boolean(me.summary_enabled));
+  const [busy, setBusy] = useState(false);
+
+  async function toggle(v: boolean) {
+    haptic.tap();
+    setOn(v);
+    setBusy(true);
+    try {
+      onSaved(await api.updateMe({ summary_enabled: v }));
+      haptic.success();
+    } catch (e) {
+      haptic.error();
+      setOn(!v);
+      onError(errText(e, "Saqlab bo'lmadi"));
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  return (
+    <Sheet onClose={onClose}>
+      <h2>Bildirishnomalar</h2>
+      <p className="hint sheet-sub">Bot orqali eslatmalar</p>
+      <div className="setting-row">
+        <span className="setting-icon"><IconBell /></span>
+        <span className="setting-text">
+          <b>Kun yakuni hisoboti</b>
+          <small>har kuni 21:30</small>
+        </span>
+        <Switch on={on} disabled={busy} onChange={toggle} label="Kun yakuni hisoboti" />
+      </div>
+      <p className="hint sheet-foot">Kun oxirida yeganlaringiz, me'yor va maslahatlar botga keladi.</p>
+    </Sheet>
+  );
+}
+
+/* ---------- Suv ---------- */
+const litres = (ml: number) => `${(ml / 1000).toLocaleString("ru-RU", { maximumFractionDigits: 2 })}`;
+export const waterLabel = (w: Water) => `${litres(w.ml)} / ${litres(w.goal_ml)} L`;
+
+export function WaterSheet({ water, fallbackGoal, onClose, onChange, onError }: {
+  water: Water | null;
+  fallbackGoal: number;
+  onClose: () => void;
+  onChange: (w: Water) => void;
+  onError: (msg: string) => void;
+}) {
+  const [busy, setBusy] = useState(false);
+  const ml = water?.ml ?? 0;
+  const goal = water?.goal_ml || fallbackGoal;
+  const pct = Math.min(100, (ml / Math.max(1, goal)) * 100);
+  const glasses = Math.round(goal / 250);
+  const filled = Math.floor(ml / 250);
+
+  async function add(delta: number) {
+    haptic.tap();
+    setBusy(true);
+    try {
+      onChange(await api.addWater(delta));
+      if (delta > 0) haptic.success();
+    } catch (e) {
+      haptic.error();
+      onError(errText(e, "Saqlab bo'lmadi"));
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  return (
+    <Sheet onClose={onClose}>
+      <h2>Suv</h2>
+      <p className="hint sheet-sub">Kunlik me'yor: {litres(goal)} L</p>
+      <div className="water-hero">
+        <span className="water-icon"><IconDrop /></span>
+        <b>{litres(ml)}</b><span> / {litres(goal)} L</span>
+      </div>
+      <div className="bar bar-lg"><i style={{ width: `${pct}%` }} /></div>
+      <div className="water-glasses" aria-hidden>
+        {Array.from({ length: Math.min(16, glasses) }, (_, i) => <i key={i} className={i < filled ? "on" : ""} />)}
+      </div>
+      <div className="water-actions">
+        <button className="btn" disabled={busy} onClick={() => add(250)}>+250 ml</button>
+        <button className="btn" disabled={busy} onClick={() => add(500)}>+500 ml</button>
+      </div>
+      <button className="btn secondary" disabled={busy || ml <= 0} onClick={() => add(-250)}>
+        <IconUndo /> −250 ml
+      </button>
+    </Sheet>
+  );
+}
+
+/* ---------- Vazn ---------- */
+function Sparkline({ entries }: { entries: Weight["entries"] }) {
+  if (entries.length < 2) return null;
+  const w = 300;
+  const h = 64;
+  const ks = entries.map((e) => e.kg);
+  const min = Math.min(...ks);
+  const max = Math.max(...ks);
+  const span = max - min || 1;
+  const pts = ks.map((k, i) => [(i / (ks.length - 1)) * w, 6 + (1 - (k - min) / span) * (h - 12)]);
+  const line = pts.map(([x, y]) => `${x.toFixed(1)},${y.toFixed(1)}`).join(" ");
+  const [lx, ly] = pts[pts.length - 1];
+  return (
+    <svg className="spark" viewBox={`0 0 ${w} ${h}`} preserveAspectRatio="none" aria-hidden>
+      <polyline points={`0,${h} ${line} ${w},${h}`} className="spark-area" />
+      <polyline points={line} className="spark-line" />
+      <circle cx={lx} cy={ly} r="4" className="spark-dot" />
+    </svg>
+  );
+}
+
+export function WeightSheet({ me, onClose, onSaved, onError }: {
+  me: Me;
+  onClose: () => void;
+  onSaved: (m: Me) => void;
+  onError: (msg: string) => void;
+}) {
+  const [value, setValue] = useState(me.weight_kg ? String(me.weight_kg) : "");
+  const [history, setHistory] = useState<Weight | null>(null);
+  const [busy, setBusy] = useState(false);
+
+  useEffect(() => {
+    api.weight(90).then(setHistory).catch(() => undefined);
+  }, []);
+
+  const kg = Number(value.replace(",", "."));
+  const valid = Number.isFinite(kg) && kg >= 30 && kg <= 300;
+  const current = history?.current_kg ?? me.weight_kg;
+  const target = history?.target_kg ?? me.target_weight_kg;
+
+  const step = (d: number) => {
+    haptic.tap();
+    const base = valid ? kg : current ?? 70;
+    setValue(String(Math.round(Math.max(30, Math.min(300, base + d)) * 10) / 10));
+  };
+
+  async function save() {
+    if (!valid) return;
+    setBusy(true);
+    try {
+      const res = await api.saveWeight(kg);
+      setHistory(res.weight);
+      haptic.success();
+      onSaved(res.me);
+    } catch (e) {
+      haptic.error();
+      onError(errText(e, "Saqlab bo'lmadi"));
+      setBusy(false);
+    }
+  }
+
+  return (
+    <Sheet onClose={onClose}>
+      <h2>Vazn</h2>
+      <p className="hint sheet-sub">
+        Hozir: {current != null ? `${current} kg` : "—"}{target ? ` · Maqsad: ${target} kg` : ""}
+      </p>
+
+      {history && history.entries.length > 1 && (
+        <div className="spark-card">
+          <Sparkline entries={history.entries} />
+          <div className="spark-legend">
+            <span>{history.start_kg ?? history.entries[0].kg} kg</span>
+            <span><IconScale /> {history.entries[history.entries.length - 1].kg} kg</span>
+          </div>
+        </div>
+      )}
+
+      <div className="grams-input">
+        <button className="step" onClick={() => step(-0.1)} aria-label="Kamaytirish">−</button>
+        <div className="grams-field">
+          <input inputMode="decimal" value={value} aria-label="Vazn, kg"
+            onChange={(e) => setValue(e.target.value.replace(/[^\d.,]/g, "").slice(0, 5))} />
+          <em>kg</em>
+        </div>
+        <button className="step" onClick={() => step(0.1)} aria-label="Oshirish">+</button>
+      </div>
+      <p className="hint sheet-foot">
+        {valid ? "Saqlaganingizda kunlik me'yor qayta hisoblanadi" : "Vazn 30–300 kg oralig'ida bo'lishi kerak"}
+      </p>
+      <button className="btn" disabled={!valid || busy} onClick={save}>{busy ? "Saqlanmoqda…" : "Saqlash"}</button>
     </Sheet>
   );
 }

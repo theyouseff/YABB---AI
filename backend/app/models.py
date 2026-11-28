@@ -131,3 +131,41 @@ class MediaFile(Base):
     content_type: Mapped[str] = mapped_column(String(32), default="image/jpeg")
     meta: Mapped[Optional[str]] = mapped_column(Text, nullable=True)  # muallif / litsenziya (JSON)
     created_at: Mapped[datetime] = mapped_column(UTCDateTime, default=utcnow)
+
+
+class WaterLog(Base):
+    """Ichilgan suv (ml). Manfiy qiymat — bekor qilish (undo)."""
+
+    __tablename__ = "water_logs"
+    __table_args__ = (Index("ix_water_user_created", "user_id", "created_at"),)
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    user_id: Mapped[int] = mapped_column(BigInteger, ForeignKey("users.id", ondelete="CASCADE"))
+    ml: Mapped[int] = mapped_column(Integer)
+    created_at: Mapped[datetime] = mapped_column(UTCDateTime, default=utcnow)
+
+
+class WeightLog(Base):
+    """Vazn tarixi (grafik uchun). Oxirgi qiymat User.weight_kg ga ham yoziladi."""
+
+    __tablename__ = "weight_logs"
+    __table_args__ = (Index("ix_weight_user_created", "user_id", "created_at"),)
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    user_id: Mapped[int] = mapped_column(BigInteger, ForeignKey("users.id", ondelete="CASCADE"))
+    kg: Mapped[float] = mapped_column(Float)
+    created_at: Mapped[datetime] = mapped_column(UTCDateTime, default=utcnow)
+
+
+class FavoriteDish(Base):
+    """Sevimli taom — ratsiondagi PlanMeal nusxasi (JSON), key = media.dish_key(...)."""
+
+    __tablename__ = "favorite_dishes"
+    __table_args__ = (UniqueConstraint("user_id", "key", name="uq_favorite_dishes_user_key"),)
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    user_id: Mapped[int] = mapped_column(BigInteger, ForeignKey("users.id", ondelete="CASCADE"))
+    key: Mapped[str] = mapped_column(String(40))
+    title: Mapped[str] = mapped_column(String(200))
+    meal_json: Mapped[str] = mapped_column(Text)
+    created_at: Mapped[datetime] = mapped_column(UTCDateTime, default=utcnow)
