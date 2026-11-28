@@ -29,9 +29,10 @@ def test_lose_and_gain_adjust_calories():
     keep = calculate_plan(**base, goal="maintain").daily_kcal
     lose = calculate_plan(**base, goal="lose", target_weight_kg=80, pace="normal")
     gain = calculate_plan(**base, goal="gain", target_weight_kg=95, pace="normal")
-    assert keep - lose.daily_kcal == pytest.approx(550, abs=10)  # 0.5 kg/hafta
+    assert lose.kg_per_week == pytest.approx(0.68, abs=0.01)  # vaznning 0.75% i haftasiga
+    assert keep - lose.daily_kcal == pytest.approx(740, abs=10)
     assert gain.daily_kcal > keep
-    assert lose.weeks_to_target == 20  # 10 kg / 0.5
+    assert lose.weeks_to_target == 16  # foiz bo'yicha: vazn kamaygan sari tezlik ham kamayadi
     # Makrolar kaloriyaga mos keladi
     assert abs(lose.protein_g * 4 + lose.fat_g * 9 + lose.carbs_g * 4 - lose.daily_kcal) < 15
 
@@ -54,7 +55,11 @@ async def test_new_user_not_onboarded(client):  # noqa: F811
 @pytest.mark.asyncio
 async def test_preview_does_not_save(client):  # noqa: F811
     r = await client.post("/api/profile/preview", headers=auth(), json=PROFILE)
-    assert r.status_code == 200 and r.json()["weeks_to_target"] == 20
+    assert r.status_code == 200 and r.json()["weeks_to_target"] == 16
+    opts = r.json()["options"]
+    assert [o["pace"] for o in opts] == ["slow", "normal", "fast"]
+    assert opts[0]["daily_kcal"] > opts[1]["daily_kcal"] > opts[2]["daily_kcal"]
+    assert opts[1]["daily_kcal"] == r.json()["daily_kcal"]
     assert (await client.get("/api/me", headers=auth())).json()["onboarded"] is False
 
 
@@ -97,7 +102,8 @@ def test_protein_from_goal_weight_when_obese():
 
     obese = calculate_plan(sex="male", age=19, height_cm=178, weight_kg=124, activity="medium", goal="lose",
                            target_weight_kg=100, pace="normal")
-    assert obese.daily_kcal == 2960 and obese.protein_g == 180  # 1.8 g × 100 kg (maqsad), 223 emas
+    assert obese.daily_kcal == 2260 and obese.protein_g == 180  # 1.8 g × 100 kg (maqsad), 223 emas
+    assert obese.tdee == pytest.approx(2262 * 1.45, abs=2)  # semizlikda ehtiyotkor faollik koeffitsienti
     assert abs(obese.protein_g * 4 + obese.fat_g * 9 + obese.carbs_g * 4 - obese.daily_kcal) < 15
     # juda past maqsad bo'lsa ham BMI 25 dagi vazndan (≈79 kg) kam emas
     low_target = calculate_plan(sex="male", age=19, height_cm=178, weight_kg=124, activity="medium", goal="lose",
@@ -108,31 +114,16 @@ def test_protein_from_goal_weight_when_obese():
     assert normal.protein_g == 144  # BMI < 30 — hozirgi vazndan, avvalgidek
 
 
-@pytest.mark.asyncio
-async def test_refresh_protein_goals_updates_only_untouched(tmp_path):
-    from datetime import datetime, timezone
+def test_pace_is_percent_of_weight_with_safety_caps():
+    from app.nutrition import pace_options
 
-    from app.db import Base, make_engine, make_sessionmaker
-    from app.models import User
-    from app.tracking import refresh_protein_goals
-
-    engine = make_engine(f"sqlite+aiosqlite:///{tmp_path}/p.db")
-    async with engine.begin() as conn:
-        await conn.run_sync(Base.metadata.create_all)
-    sm = make_sessionmaker(engine)
-    now = datetime.now(timezone.utc)
-    base = dict(onboarded_at=now, sex="male", birth_year=now.year - 19, height_cm=178, weight_kg=124, goal="lose",
-                target_weight_kg=100, pace="normal", activity="medium", daily_kcal_goal=2960, fat_goal=89)
-    async with sm() as s:
-        s.add(User(id=1, first_name="Eski", protein_goal=223, carbs_goal=317, **base))     # eski formula
-        s.add(User(id=2, first_name="Qo'lda", protein_goal=200, carbs_goal=300, **base))   # qo'lda o'zgartirgan
-        s.add(User(id=3, first_name="Me'yor", **{**base, "weight_kg": 80, "target_weight_kg": 72},
-                   protein_goal=144, carbs_goal=300))                                       # BMI < 30
-        await s.commit()
-    assert await refresh_protein_goals(sm) == 1
-    async with sm() as s:
-        u1, u2, u3 = (await s.get(User, 1)), (await s.get(User, 2)), (await s.get(User, 3))
-        assert (u1.protein_goal, u1.carbs_goal, u1.daily_kcal_goal) == (180, 360, 2960)
-        assert u2.protein_goal == 200 and u3.protein_goal == 144
-    assert await refresh_protein_goals(sm) == 0  # ikkinchi marta hech narsa o'zgarmaydi
-    await engine.dispose()
+    heavy = pace_options(sex="male", age=19, height_cm=178, weight_kg=124, activity="medium", goal="lose",
+                         target_weight_kg=100)
+    assert [o["daily_kcal"] for o in heavy] == [2600, 2260, 2130]
+    assert heavy[2]["limited"] and heavy[2]["kg_per_week"] < 1.24  # 35% kamomad chegarasi
+    light = pace_options(sex="male", age=25, height_cm=175, weight_kg=70, activity="medium", goal="lose",
+                         target_weight_kg=65)
+    assert light[0]["kg_per_week"] == pytest.approx(0.35, abs=0.01)
+    fast = calculate_plan(sex="male", age=19, height_cm=178, weight_kg=124, activity="medium", goal="lose",
+                          target_weight_kg=100, pace="fast")
+    assert fast.protein_g == 200  # tez ozishda 2.0 g/kg

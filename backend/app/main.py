@@ -86,14 +86,6 @@ def create_app(settings: Optional[Settings] = None, chain: Optional[FoodRecogniz
 
         app.state.store = MediaStore(settings.media_path, app.state.sessionmaker, use_db=settings.media_in_db)
         await app.state.store.start()
-        try:
-            from .tracking import refresh_protein_goals
-
-            n = await refresh_protein_goals(app.state.sessionmaker)
-            if n:
-                log.info("Oqsil me'yori yangi formula bo'yicha yangilandi: %d ta foydalanuvchi", n)
-        except Exception as e:  # jadval hali yo'q (migratsiyadan oldin) yoki boshqa xato — ishga tushishni to'xtatmaydi
-            log.warning("Oqsil me'yorlarini yangilab bo'lmadi: %r", e)
         app.state.images = DishImageWorker(
             app.state.store, http, settings.pexels_api_key,
             enabled=settings.dish_images and settings.background_jobs, chain=app.state.fast_chain,

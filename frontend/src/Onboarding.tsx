@@ -19,7 +19,7 @@ type Draft = {
   activity: Activity | null;
 };
 
-const STEPS = ["name", "about", "body", "goal", "target", "activity", "plan"] as const;
+const STEPS = ["name", "about", "body", "goal", "target", "activity", "pace", "plan"] as const;
 type Step = (typeof STEPS)[number];
 
 const num = (s: string) => Number(s.replace(",", "."));
@@ -31,18 +31,13 @@ const GOALS: { id: Goal; title: string; sub: string }[] = [
   { id: "gain", title: "Semirish", sub: "Vazn va mushak olish" },
 ];
 
-const PACES: Record<"lose" | "gain", { id: Pace; title: string; kg: number }[]> = {
-  lose: [
-    { id: "slow", title: "Sekin", kg: 0.25 },
-    { id: "normal", title: "O'rtacha", kg: 0.5 },
-    { id: "fast", title: "Tez", kg: 0.75 },
-  ],
-  gain: [
-    { id: "slow", title: "Sekin", kg: 0.25 },
-    { id: "normal", title: "O'rtacha", kg: 0.35 },
-    { id: "fast", title: "Tez", kg: 0.5 },
-  ],
+const PACE_INFO: Record<Pace, { title: string; lose: string; gain: string }> = {
+  slow: { title: "Sekin", lose: "Oson, ochlik sezilmaydi", gain: "Deyarli faqat mushak" },
+  normal: { title: "O'rtacha", lose: "Ko'pchilik uchun eng yaxshisi", gain: "Mushak + ozgina yog'" },
+  fast: { title: "Tez", lose: "Intizom kerak, oqsil ko'proq", gain: "Yog' ham ko'proq yig'iladi" },
 };
+
+const fmtKg = (x: number) => x.toLocaleString("ru-RU", { maximumFractionDigits: 2 });
 
 const ACTIVITIES: { id: Activity; title: string; sub: string }[] = [
   { id: "low", title: "Kam", sub: "Asosan o'tirib ishlayman, sport deyarli yo'q" },
@@ -129,14 +124,15 @@ export default function Onboarding({ me, editing, onDone, onCancel }: {
   const [busy, setBusy] = useState(false);
   const [serverError, setServerError] = useState("");
 
-  const steps = useMemo(() => STEPS.filter((s) => s !== "target" || d.goal !== "maintain"), [d.goal]);
+  // Vaznni saqlashda maqsad vazni va tezlik so'ralmaydi
+  const steps = useMemo(() => STEPS.filter((s) => (s !== "target" && s !== "pace") || d.goal !== "maintain"), [d.goal]);
   const step = steps[Math.min(i, steps.length - 1)];
   const error = validate(step, d);
   const set = <K extends keyof Draft>(k: K, v: Draft[K]) => setD((x) => ({ ...x, [k]: v }));
 
-  // Oxirgi qadamda rejani serverdan hisoblab olamiz (formula bitta joyda — backend'da)
+  // Tezlik va oxirgi qadamda rejani serverdan hisoblab olamiz (formula bitta joyda — backend'da)
   useEffect(() => {
-    if (step !== "plan") return;
+    if (step !== "plan" && step !== "pace") return;
     setPlan(null);
     setServerError("");
     api.previewPlan(toProfile(d)).then(setPlan).catch((e) => setServerError(e instanceof ApiError ? e.message : "Hisoblab bo'lmadi"));
@@ -248,13 +244,6 @@ export default function Onboarding({ me, editing, onDone, onCancel }: {
             {d.target_weight_kg && !validate("target", d) && targetNote(body, d.goal, num(d.target_weight_kg), num(d.height_cm)) && (
               <p className="body-warn">{targetNote(body, d.goal, num(d.target_weight_kg), num(d.height_cm))}</p>
             )}
-            <div className="onb-label">Qanday tezlikda?</div>
-            <div className="options three">
-              {PACES[d.goal].map((p) => (
-                <Option key={p.id} on={d.pace === p.id} onClick={() => set("pace", p.id)} title={p.title} sub={`${p.kg} kg/hafta`} compact />
-              ))}
-            </div>
-            {d.goal === "lose" && d.pace === "fast" && <p className="hint">Tez ozish qiyinroq — o'rtacha tezlik ko'pchilik uchun eng yaxshisi.</p>}
           </Q>
         )}
 
@@ -265,6 +254,40 @@ export default function Onboarding({ me, editing, onDone, onCancel }: {
                 <Option key={a.id} on={d.activity === a.id} onClick={() => set("activity", a.id)} title={a.title} sub={a.sub} radio />
               ))}
             </div>
+          </Q>
+        )}
+
+        {step === "pace" && d.goal && d.goal !== "maintain" && (
+          <Q title="Qanday tezlikda?" sub={d.goal === "lose" ? "Tezlik vazningizga qarab hisoblanadi — xavfsiz chegarada"
+            : "Semirishda sekinroq — ko'proq mushak, kamroq yog'"}>
+            {!plan && !serverError && <div className="skeleton" style={{ height: 260 }} />}
+            {plan?.options && (
+              <div className="options pace-options">
+                {plan.options.map((o) => (
+                  <button key={o.pace} className={`option pace-option ${d.pace === o.pace ? "on" : ""}`}
+                    onClick={() => { haptic.tap(); set("pace", o.pace); }}>
+                    <span className="option-text">
+                      <b>
+                        {PACE_INFO[o.pace].title}
+                        {o.pace === "normal" && <span className="option-badge">Tavsiya</span>}
+                      </b>
+                      <small>{PACE_INFO[o.pace][d.goal as "lose" | "gain"]}</small>
+                    </span>
+                    <span className="pace-nums">
+                      <b>{n0(o.daily_kcal)}<small> kkal</small></b>
+                      <small>
+                        {d.goal === "lose" ? "−" : "+"}{fmtKg(o.kg_per_week)} kg/hafta
+                        {o.weeks_to_target != null && ` · ${o.weeks_to_target} hafta`}
+                      </small>
+                    </span>
+                    <span className="option-radio" aria-hidden />
+                  </button>
+                ))}
+              </div>
+            )}
+            {plan?.options?.find((o) => o.pace === d.pace)?.limited && (
+              <p className="body-warn">Xavfsizlik uchun kamomad chegaralangan — bundan tezroq ozish mushak va sog'liqqa zarar.</p>
+            )}
           </Q>
         )}
 
@@ -289,9 +312,9 @@ export default function Onboarding({ me, editing, onDone, onCancel }: {
                   {d.goal === "maintain" && <p>Shu me'yorda vazningiz o'zgarmay turadi</p>}
                   <p>Organizm sarfi: kuniga ~{n0(plan.tdee)} kkal</p>
                   {body && body.category !== "teen" && (
-                    <p>BMI {body.bmi} — {body.label.toLowerCase()} · sog'lom vazn {body.healthyMin}–{body.healthyMax} kg</p>
+                    <p>BMI {body.bmi} — {body.label} · sog'lom vazn {body.healthyMin}–{body.healthyMax} kg</p>
                   )}
-                  {plan.limited_by_minimum && <p className="note-warn">Xavfsizlik uchun me'yor minimal chegarada qoldirildi, shuning uchun tezlik biroz sekinroq.</p>}
+                  {plan.limited_by_minimum && <p className="note-warn">Xavfsizlik uchun kamomad chegaralangan (mushak va sog'liq uchun), shuning uchun tezlik tanlanganidan biroz sekinroq.</p>}
                 </div>
                 <p className="hint" style={{ textAlign: "center" }}>Keyin Profil bo'limidan istalgan vaqt o'zgartirish mumkin</p>
               </>

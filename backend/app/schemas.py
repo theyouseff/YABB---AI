@@ -76,6 +76,14 @@ class ProfileIn(BaseModel):
         return self
 
 
+class PaceOption(BaseModel):
+    pace: Literal["slow", "normal", "fast"]
+    daily_kcal: int
+    kg_per_week: float
+    weeks_to_target: Optional[int]
+    limited: bool  # xavfsizlik chegarasiga yetgan (bundan tezi mumkin emas)
+
+
 class PlanOut(BaseModel):
     bmr: int
     tdee: int
@@ -86,6 +94,8 @@ class PlanOut(BaseModel):
     kg_per_week: float
     weeks_to_target: Optional[int]
     limited_by_minimum: bool
+    # Ozish/semirish uchun: uchala tezlik varianti (anketada tanlash uchun)
+    options: List[PaceOption] = Field(default_factory=list)
 
 
 class ProfileSaved(BaseModel):

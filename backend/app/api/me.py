@@ -10,7 +10,7 @@ from ..db import utcnow
 from ..config import Settings
 from ..deps import get_current_user, get_scheduler, get_session, get_settings_dep
 from ..models import User
-from ..nutrition import Plan, calculate_plan
+from ..nutrition import Plan, calculate_plan, pace_options
 from ..schemas import MeOut, MeUpdate, PlanOut, ProfileIn, ProfileSaved
 from ..services import reset_today_plan_if_untouched
 from ..tracking import log_profile_weight, water_goal_ml
@@ -26,11 +26,18 @@ def to_me(user: User) -> MeOut:
     return out
 
 
+def _profile_args(p: ProfileIn) -> dict:
+    return dict(sex=p.sex, age=p.age, height_cm=p.height_cm, weight_kg=p.weight_kg,
+                activity=p.activity, goal=p.goal, target_weight_kg=p.target_weight_kg)
+
+
 def plan_for(p: ProfileIn) -> Plan:
-    return calculate_plan(
-        sex=p.sex, age=p.age, height_cm=p.height_cm, weight_kg=p.weight_kg,
-        activity=p.activity, goal=p.goal, target_weight_kg=p.target_weight_kg, pace=p.pace,
-    )
+    return calculate_plan(**_profile_args(p), pace=p.pace)
+
+
+def plan_out(p: ProfileIn, plan: Plan) -> PlanOut:
+    options = pace_options(**_profile_args(p)) if p.goal != "maintain" else []
+    return PlanOut(**asdict(plan), options=options)
 
 
 @router.get("/me", response_model=MeOut)
@@ -59,7 +66,7 @@ async def update_me(
 @router.post("/profile/preview", response_model=PlanOut)
 async def preview_plan(body: ProfileIn, _: User = Depends(get_current_user)):
     """Saqlamasdan hisoblab ko'rsatadi (anketaning oxirgi qadamida)."""
-    return PlanOut(**asdict(plan_for(body)))
+    return plan_out(body, plan_for(body))
 
 
 @router.put("/profile", response_model=ProfileSaved)
@@ -94,4 +101,4 @@ async def save_profile(
     await reset_today_plan_if_untouched(session, user)
     if settings.background_jobs:
         scheduler.schedule(user.id)
-    return ProfileSaved(me=to_me(user), plan=PlanOut(**asdict(plan)))
+    return ProfileSaved(me=to_me(user), plan=plan_out(body, plan))

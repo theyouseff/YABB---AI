@@ -54,6 +54,16 @@ export interface Plan {
   kg_per_week: number;
   weeks_to_target: number | null;
   limited_by_minimum: boolean;
+  /** Ozish/semirish: uchala tezlik varianti (anketadagi "Qanday tezlikda?" qadami) */
+  options?: PaceOption[];
+}
+
+export interface PaceOption {
+  pace: Pace;
+  daily_kcal: number;
+  kg_per_week: number;
+  weeks_to_target: number | null;
+  limited: boolean;
 }
 
 export interface Totals {
