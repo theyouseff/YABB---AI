@@ -201,9 +201,9 @@ async def test_plan_includes_recipe_and_image_url(make_client, tmp_path):  # noq
     plan = (await c.get("/api/plan/today", headers=auth())).json()
     assert plan["meals"][0]["image_url"] == f"/media/{rel}"
 
-    # "Yedim" — bugungi ro'yxatda taom rasmi ko'rinadi
+    # "Yedim" — ratsion taomi bugungi ro'yxatga rasmsiz qo'shiladi (taom fotolari o'chirilgan)
     added = (await c.post("/api/plan/today/meals/0/eat", headers=auth())).json()["added"][0]
-    assert added["photo_url"] == f"/media/{rel}"
+    assert added["photo_url"] is None
 
 
 @pytest.mark.asyncio

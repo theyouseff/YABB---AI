@@ -86,10 +86,10 @@ class Settings(BaseSettings):
     media_storage: str = "disk"
     # Render avtomatik beradi (https://<nom>.onrender.com) — webhook manzili berilmasa shu ishlatiladi
     render_external_url: str = ""
-    # Ratsion taomlari uchun haqiqiy fotolar: Openverse + Wikimedia (kalitsiz). Pexels kaliti bo'lsa —
-    # u ham qo'shiladi (professional fotolar). Eng mosini AI tanlaydi.
+    # Ratsion taomlari uchun internetdan fotolar (Openverse + Wikimedia, AI tanlaydi). Sifati yetarli
+    # bo'lmagani uchun o'chirilgan — ratsion rasmsiz ko'rsatiladi. Yoqish: DISH_IMAGES=true
     pexels_api_key: str = ""
-    dish_images: bool = True
+    dish_images: bool = False
     # Fon vazifalari: ratsionni tunda oldindan tuzish, rasmlarni tayyorlash (testlarda o'chiriladi)
     background_jobs: bool = True
     # Ratsionlar necha daqiqada bir tekshiriladi (Neon bepul bazasi bo'sh vaqtda "uxlashi" uchun 60 yetarli)

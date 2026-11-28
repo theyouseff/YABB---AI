@@ -285,7 +285,7 @@ def log_dish(session: AsyncSession, user: User, pm: PlanMeal) -> Meal:
         p=sum(i.p for i in pm.items), f=sum(i.f for i in pm.items), c=sum(i.c for i in pm.items),
     )
     meal = Meal(user_id=user.id, name=pm.title[:200], grams=round(total.grams), source="plan",
-                eaten_at=utcnow(), photo=_dish_rel(pm), **item_per_100g(total))
+                eaten_at=utcnow(), photo=None, **item_per_100g(total))  # ratsion taomlari rasmsiz
     meal.recalc()
     session.add(meal)
     return meal

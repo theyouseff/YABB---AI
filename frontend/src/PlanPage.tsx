@@ -1,8 +1,8 @@
 import { useCallback, useEffect, useState } from "react";
-import { api, ApiError, assetUrl, streamPlan } from "./api";
+import { api, ApiError, streamPlan } from "./api";
 import { dayTitle, n0 } from "./format";
 import {
-  DateLine, IconBowl, IconChefHat, IconChevron, IconClock, IconHeart, IconSearch, MacroDots, Photo, Sheet,
+  DateLine, IconBowl, IconChefHat, IconChevron, IconClock, IconHeart, IconSearch, MacroDots, Sheet,
 } from "./components";
 import { confirmDialog, haptic } from "./telegram";
 import type { Dish, DishEaten, DayPlan, PlanItem, PlanMeal } from "./types";
@@ -34,16 +34,8 @@ function localISODate() {
   return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
 }
 
-const preloaded = new Set<string>();
 function remember(plan: DayPlan) {
   cached = plan;
-  // Rasmlar ham oldindan yuklanadi — bo'limga kirganda darhol ko'rinadi
-  for (const m of plan.meals) {
-    if (m.image_url && !preloaded.has(m.image_url)) {
-      preloaded.add(m.image_url);
-      new Image().src = assetUrl(m.image_url) ?? "";
-    }
-  }
   try { localStorage.setItem(CACHE_KEY, JSON.stringify(plan)); } catch { /* ignore */ }
 }
 
@@ -107,18 +99,6 @@ export function PlanPage({ onEaten, onError }: { onEaten: (kcal: number) => void
 
   useEffect(load, [load]);
 
-  // Rasmlar fonda qidirilayotgan bo'lsa — har 2.5 soniyada jimgina yangilaymiz (odatda 3-6 s da tayyor)
-  const pendingImages = state.kind === "ready" && state.plan.meals.some((m) => m.image_pending);
-  useEffect(() => {
-    if (!pendingImages) return;
-    let tries = 0;
-    const id = setInterval(() => {
-      if (++tries > 60) return clearInterval(id);
-      api.plan().then((plan) => setState((s) => { if (s.kind !== "ready") return s; remember(plan); return { kind: "ready", plan }; }))
-        .catch(() => undefined);
-    }, 2500);
-    return () => clearInterval(id);
-  }, [pendingImages]);
 
   // Sevimlilar bo'limiga har kirganda yangilanadi
   useEffect(() => {
@@ -308,7 +288,6 @@ export function PlanPage({ onEaten, onError }: { onEaten: (kcal: number) => void
             </div>
             {[0, 1].map((k) => (
               <div className="card plan-meal" key={k}>
-                <div className="skeleton plan-sk-photo" />
                 <div className="plan-body plan-sk-body">
                   <div className="skeleton sk-line" style={{ width: "60%" }} />
                   <div className="skeleton sk-line" style={{ width: "40%" }} />
@@ -332,7 +311,6 @@ export function PlanPage({ onEaten, onError }: { onEaten: (kcal: number) => void
               </div>
             ))}
             <div className="card plan-meal">
-              <div className="skeleton plan-sk-photo" />
               <div className="plan-body plan-sk-body">
                 <div className="skeleton sk-line" style={{ width: "60%" }} />
                 <div className="skeleton sk-line" style={{ width: "40%" }} />
@@ -463,14 +441,13 @@ function PlanMealCard({ meal: m, busy, favBusy, onEat, onFavorite, onItem }: {
   const [open, setOpen] = useState(false);
   return (
     <div className={`card plan-meal ${m.eaten ? "eaten" : ""}`}>
-      <div className="plan-photo-wrap">
-        <Photo src={m.image_url} emoji={EMOJI[m.type]} className="plan-photo" />
+      <div className="plan-head">
+        <span className="plan-type" aria-hidden>{EMOJI[m.type]}</span>
         <div className="plan-chips">
           <span className="plan-chip"><IconClock />{m.label}{m.time ? ` · ${m.time}` : ""}</span>
           {m.eaten && <span className="plan-chip plan-chip-done">✓ Yedingiz</span>}
         </div>
         <HeartButton on={Boolean(m.favorite_id)} disabled={favBusy} onClick={onFavorite} />
-        {m.image_credit && <div className="plan-credit">{m.image_credit}</div>}
       </div>
 
       <div className="plan-body">
@@ -536,8 +513,8 @@ function DishGrid({ dishes, error, empty, onOpen, onFavorite }: {
       {dishes.map((d) => (
         <div key={d.key} className="dish-card" role="button" tabIndex={0} onClick={() => onOpen(d)}
           onKeyDown={(e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); onOpen(d); } }}>
-          <div className="dish-photo-wrap">
-            <Photo src={d.image_url} emoji={EMOJI[d.type]} className="dish-photo" />
+          <div className="dish-head">
+            <span className="plan-type small" aria-hidden>{EMOJI[d.type]}</span>
             <HeartButton small on={Boolean(d.favorite_id)} onClick={() => onFavorite(d)} />
           </div>
           <div className="dish-info">
@@ -567,11 +544,10 @@ function DishSheet({ dish: d, favBusy, onClose, onFavorite, onEat, onError }: {
   }
   return (
     <Sheet onClose={onClose} className="dish-sheet">
-      <div className="plan-photo-wrap dish-sheet-photo">
-        <Photo src={d.image_url} emoji={EMOJI[d.type]} className="plan-photo" />
+      <div className="plan-head dish-sheet-head">
+        <span className="plan-type" aria-hidden>{EMOJI[d.type]}</span>
         <div className="plan-chips"><span className="plan-chip"><IconClock />{d.label}</span></div>
         <HeartButton on={Boolean(d.favorite_id)} disabled={favBusy} onClick={onFavorite} />
-        {d.image_credit && <div className="plan-credit">{d.image_credit}</div>}
       </div>
       <div className="plan-title-row">
         <h2 className="plan-meal-title">{d.title}</h2>

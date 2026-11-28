@@ -100,7 +100,7 @@ async def test_favorite_eat_logs_one_meal(planned):
     meal = body["added"][0]
     assert meal["name"] == lunch["title"] and meal["source"] == "plan"
     assert meal["grams"] == round(sum(it["grams"] for it in lunch["items"]))
-    assert meal["photo_url"] == f"/media/{dish_rel('V1 Tovuq va grechka')}"
+    assert meal["photo_url"] is None  # ratsion taomlari rasmsiz
     assert body["day"]["totals"]["kcal"] == pytest.approx(lunch["kcal"], abs=2)
     assert [m["id"] for m in body["day"]["meals"]] == [meal["id"]]
 
