@@ -10,6 +10,28 @@ from pydantic_settings import BaseSettings, SettingsConfigDict
 ROOT_DIR = Path(__file__).resolve().parents[2]
 
 
+def clean_database_url(raw: str) -> str:
+    """Nusxalashda qo'shilib qolgan narsalarni tozalaydi: bo'sh joy, qo'shtirnoq, `DATABASE_URL=` prefiksi,
+    `psql '...'` buyrug'i. Masalan: ' DATABASE_URL_UNPOOLED="postgresql://..." ' → 'postgresql://...'."""
+    url = (raw or "").strip()
+    if url.startswith("psql"):
+        url = url[4:].strip()
+    if "=" in url.split("://", 1)[0]:  # NAME=postgresql://...
+        url = url.split("=", 1)[1].strip()
+    url = url.strip().strip("'\"").strip()
+    return "".join(url.split())  # ichidagi yangi qator / bo'sh joylar
+
+
+def describe_database_url(raw: str) -> str:
+    """Xato xabari uchun: parolsiz, faqat tuzilishi (nima noto'g'ri ekanini ko'rish uchun)."""
+    url = clean_database_url(raw)
+    if not url:
+        return "bo'sh"
+    scheme = url.split("://", 1)[0] if "://" in url else "(sxema yo'q)"
+    host = url.rsplit("@", 1)[-1].split("/", 1)[0] if "@" in url else "(host yo'q)"
+    return f"sxema={scheme}, host={host}, uzunligi={len(url)}"
+
+
 class Settings(BaseSettings):
     model_config = SettingsConfigDict(
         env_file=ROOT_DIR / ".env",
@@ -111,7 +133,7 @@ class Settings(BaseSettings):
     @property
     def async_database_url(self) -> str:
         """Neon/Supabase bergan oddiy postgres URL'ni asyncpg formatiga o'tkazadi."""
-        url = self.database_url
+        url = clean_database_url(self.database_url)
         for prefix in ("postgres://", "postgresql://"):
             if url.startswith(prefix):
                 url = "postgresql+asyncpg://" + url[len(prefix):]

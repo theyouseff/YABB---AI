@@ -41,7 +41,13 @@ def make_engine(url: str) -> AsyncEngine:
     if not url.startswith("sqlite"):
         # pre_ping + recycle: Neon kabi "uxlaydigan" bazada uzilgan ulanishlar qayta ochiladi
         kwargs.update(pool_pre_ping=True, pool_recycle=240, pool_size=3, max_overflow=4)
-    return create_async_engine(url, **kwargs)
+    try:
+        return create_async_engine(url, **kwargs)
+    except Exception as e:  # noto'g'ri DATABASE_URL — parolni ko'rsatmasdan tushunarli xabar
+        from .config import describe_database_url
+
+        raise RuntimeError(f"DATABASE_URL noto'g'ri ({describe_database_url(url)}). Neon'dagi "
+                           f"'postgresql://...' qatorini to'liq qo'ying.") from None
 
 
 def make_sessionmaker(engine: AsyncEngine) -> async_sessionmaker:
