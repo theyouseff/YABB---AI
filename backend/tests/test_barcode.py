@@ -172,3 +172,54 @@ async def test_web_search_parses_groq_reply(monkeypatch):
 
     async with httpx.AsyncClient(transport=httpx.MockTransport(limited)) as client:
         assert await barcode.web_search(client, "KEY", ["a", "b"], "3017620422003") is None
+
+
+@pytest.mark.asyncio
+async def test_identify_conflict_becomes_estimate(make_client, monkeypatch):  # noqa: F811
+    async def web(client, key, models, code):  # internet noto'g'ri variantni topgan: 13 kkal
+        return barcode.LabelResult(name="Cola", kcal_100g=12.7, carbs_100g=3.2, estimated=False)
+
+    monkeypatch.setattr(barcode, "web_search", web)
+    ai = LabelAI({"found": True, "estimated": False, "name": "Coca-Cola", "kcal_100g": 42, "carbs_100g": 10.6})
+    c = await make_client([ai])
+    r = await c.post("/api/barcode/4780000000009/identify", headers=auth(),
+                     files={"photo": ("f.jpg", jpeg_bytes(), "image/jpeg")})
+    assert r.status_code == 200 and r.json()["source"] == "guess"
+
+
+def test_agree():
+    assert barcode.agree(42, 44) and barcode.agree(5, 18) and not barcode.agree(12.7, 42)
+
+
+@pytest.mark.asyncio
+async def test_seed_load_rules(make_client, tmp_path):  # noqa: F811
+    import csv
+    import gzip
+
+    from app.barcode_seed import load_seed
+    from app.models import BarcodeProduct
+
+    c = await make_client([])
+    sm = c._transport.app.state.sessionmaker
+    async with sm() as s:
+        s.add_all([
+            BarcodeProduct(code="4600000000001", source="web", name="Noto'g'ri", kcal_100g=13),
+            BarcodeProduct(code="4600000000002", source="label", name="Yorliqdan", kcal_100g=99),
+        ])
+        await s.commit()
+    path = tmp_path / "seed.csv.gz"
+    with gzip.open(path, "wt", encoding="utf-8", newline="") as fh:
+        w = csv.writer(fh)
+        w.writerow(["code", "name", "brand", "kcal_100g", "protein_100g", "fat_100g", "carbs_100g", "package_g", "serving_g"])
+        w.writerow(["4600000000001", "Cola", "Coca-Cola", 42, 0, 0, 10.6, 330, ""])
+        w.writerow(["4600000000002", "Boshqa", "", 50, 1, 1, 9, "", ""])
+        w.writerow(["4600000000003", "Yangi", "", 100, 5, 5, 8.75, "", ""])
+    assert await load_seed(sm, path) == 3
+    assert await load_seed(sm, path) == 0  # shu versiya qayta yuklanmaydi
+    async with sm() as s:
+        web = await s.get(BarcodeProduct, "4600000000001")
+        label = await s.get(BarcodeProduct, "4600000000002")
+        new = await s.get(BarcodeProduct, "4600000000003")
+        assert (web.source, web.kcal_100g, web.package_g) == ("off", 42, 330)
+        assert (label.source, label.kcal_100g) == ("label", 99)  # yorliqqa tegilmaydi
+        assert new.source == "off" and new.serving_g is None

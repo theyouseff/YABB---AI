@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import asyncio
+import logging
 from typing import Optional
 
 from fastapi import APIRouter, Depends, File, HTTPException, Request, UploadFile, status
@@ -17,6 +18,7 @@ from ..models import AILog, BarcodeProduct, User
 from ..services import used_today
 
 router = APIRouter(prefix="/barcode", tags=["shtrix kod"])
+log = logging.getLogger(__name__)
 
 
 class BarcodeOut(BaseModel):
@@ -155,6 +157,12 @@ async def identify(
     await session.commit()
 
     photo_ok = photo_out is not None and photo_out.is_food and photo_out.kcal_100g > 0 and photo_out.name
+    if web and photo_ok and not bc.agree(web.kcal_100g, photo_out.kcal_100g):
+        # Internet va qadoq rasmi bir-biriga zid (masalan 13 va 44 kkal) — ikkalasiga ham to'liq ishonib bo'lmaydi:
+        # natija "taxminiy" bo'ladi, ilova yorliqni rasmga olishni taklif qiladi
+        log.warning("Shtrix kod %s: internet %.0f kkal, rasm %.0f kkal — zid", code, web.kcal_100g, photo_out.kcal_100g)
+        web.estimated = True
+        photo_out.estimated = True
     # Tartib: internetdagi aniq qiymatlar > rasmdagi o'qilgan jadval > internet nomi bo'yicha taxmin > rasm taxmini
     candidates = [
         (web, "web") if web and not web.estimated else None,

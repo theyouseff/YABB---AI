@@ -595,7 +595,9 @@ function ConfirmGrams({ state, onConfirm, onCancel, onReanalyze, onLabel }: {
           ? "AI mahsulotni tanidi, qiymatlar taxminiy. Aniqroq bo'lishi uchun yorliqni rasmga olish mumkin."
           : state.result.provider === "web"
             ? "AI internetdan topdi — qiymatlarni qadoqdagi bilan solishtirib ko'ring."
-            : "Qiymatlar qadoqdagi ma'lumotdan. Necha gramm (ml) yedingiz?"
+            : state.result.provider === "off"
+              ? "Qiymatlar qadoqdagi ma'lumotdan (manba: Open Food Facts). Necha gramm (ml) yedingiz?"
+              : "Qiymatlar qadoqdagi ma'lumotdan. Necha gramm (ml) yedingiz?"
         : "AI taxminini yozib qo'ydi — kerak bo'lsa grammni to'g'rilang."}</p>
       {rows.map((r, i) => r.removed ? null : (
         <div className="confirm-item" key={i}>

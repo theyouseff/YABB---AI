@@ -261,3 +261,11 @@ async def save_found(session: AsyncSession, code: str, found: LabelResult, user_
         row.source = source
         await session.commit()
     return row
+
+
+AGREE_SHARE = 0.3  # internet va rasm natijasi kkal bo'yicha shuncha (30%) ichida bo'lsa — mos
+
+
+def agree(a: float, b: float) -> bool:
+    hi = max(a, b)
+    return hi <= 0 or abs(a - b) / hi <= AGREE_SHARE or abs(a - b) <= 15

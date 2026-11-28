@@ -14,6 +14,7 @@ COPY alembic.ini .
 COPY migrations ./migrations
 COPY app ./app
 COPY scripts ./scripts
+COPY data ./data
 
 RUN useradd --create-home --uid 1000 app && mkdir -p /data/media && chown -R app /data
 USER app

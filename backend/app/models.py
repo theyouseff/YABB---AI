@@ -199,3 +199,12 @@ class BarcodeProduct(Base):
     image_url: Mapped[Optional[str]] = mapped_column(String(300), nullable=True)
     created_by: Mapped[Optional[int]] = mapped_column(BigInteger, nullable=True)
     updated_at: Mapped[datetime] = mapped_column(UTCDateTime, default=utcnow)
+
+
+class AppMeta(Base):
+    """Kichik sozlama/holat qiymatlari (masalan yuklangan shtrix kod bazasi versiyasi)."""
+
+    __tablename__ = "app_meta"
+
+    key: Mapped[str] = mapped_column(String(64), primary_key=True)
+    value: Mapped[str] = mapped_column(Text, default="")

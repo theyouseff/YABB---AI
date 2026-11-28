@@ -68,6 +68,14 @@ async def _stop_bot(app: FastAPI) -> None:
     await bot.session.close()
 
 
+async def _load_barcode_seed(sessionmaker) -> None:
+    from .barcode_seed import load_seed
+    try:
+        await load_seed(sessionmaker)
+    except Exception:
+        log.exception("Shtrix kod bazasini yuklab bo'lmadi")
+
+
 def create_app(settings: Optional[Settings] = None, chain: Optional[FoodRecognizerChain] = None) -> FastAPI:
     settings = settings or get_settings()
 
@@ -96,6 +104,8 @@ def create_app(settings: Optional[Settings] = None, chain: Optional[FoodRecogniz
         if settings.background_jobs:
             app.state.images.start()
             app.state.scheduler.start()
+            # Tayyor shtrix kod bazasi (Open Food Facts) — fonda, server javob berishini kutdirmaydi
+            app.state.seed_task = asyncio.create_task(_load_barcode_seed(app.state.sessionmaker))
             log.info("Fon vazifalari ishga tushdi (rasm manbasi: %s)",
                      "Pexels + Openverse + Wikimedia" if settings.pexels_api_key else "Openverse + Wikimedia")
         if settings.bot_mode in ("polling", "webhook") and settings.bot_token:

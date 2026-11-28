@@ -76,3 +76,15 @@ Brauzerda Telegram'siz sinash: backend'ni `APP_ENV=dev DEV_USER_ID=<telegram_id>
 
 Mini App — Vercel'da (https://yabb-ai.vercel.app). Backend + bot — **Render + Neon** (bepul, `render.yaml`,
 rasmlar bazada) yoki o'z serveringizda (Docker Compose + Caddy, `deploy/`). Batafsil: [DEPLOY.md](DEPLOY.md).
+
+## Shtrix kod bazasi
+Qidiruv tartibi: o'z bazamiz → Open Food Facts (jonli) → AI internetdan qidiradi (Groq `browser_search`) va
+qadoq rasmidan taniydi → foydalanuvchi yorlig'ini AI o'qiydi. Topilgan har bir mahsulot bazaga yoziladi.
+
+Tayyor baza `backend/data/barcodes_off.csv.gz` — O'zbekiston va qo'shni bozorlar mahsulotlari, faqat ozuqaviy
+qiymati to'liq va o'zaro mos yozuvlar. Server ishga tushganda o'zi yuklanadi (fayl o'zgarsa — qayta).
+Yangilash:
+```bash
+cd backend && .venv/bin/python -m scripts.build_barcode_seed
+```
+Ma'lumot: © Open Food Facts mualliflari, [ODbL](https://opendatacommons.org/licenses/odbl/1-0/) litsenziyasi.
