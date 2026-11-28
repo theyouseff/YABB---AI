@@ -1,5 +1,6 @@
 import { Fragment, useEffect, useRef, useState, type ReactNode } from "react";
 import { api, ApiError } from "./api";
+import { IconChat } from "./components";
 import { confirmDialog, haptic } from "./telegram";
 import type { ChatMessage } from "./types";
 
@@ -90,20 +91,21 @@ export function TrainerPage({ name }: { name: string }) {
       <div className="header">
         <h1>AI trener</h1>
         {messages && messages.length > 0 && (
-          <button className="hint" onClick={clear}>Tozalash</button>
+          <button className="text-btn" onClick={clear}>Tozalash</button>
         )}
       </div>
 
       {messages === null ? (
         <div className="skeleton" style={{ height: 120 }} />
       ) : messages.length === 0 ? (
-        <div className="card chat-intro">
-          <div className="chat-avatar">🏋️</div>
-          <p><b>Salom, {name}!</b> Men sizning shaxsiy trener va dietologingizman.</p>
-          <p className="hint">Profilingiz, bugun yeganlaringiz va ratsioningizni bilaman — istalgan savolni bering.</p>
+        <div className="chat-intro">
+          <div className="icon-circle"><IconChat /></div>
+          <h2>Salom, {name}!</h2>
+          <p>Men shaxsiy trener va dietologingizman. Profilingiz, bugun yeganlaringiz va ratsioningizni bilaman — istalgan savolni bering.</p>
+          <div className="chat-intro-label">Masalan:</div>
           <div className="chat-suggest">
             {SUGGESTIONS.map((s) => (
-              <button key={s} className="chip" onClick={() => send(s)}>{s}</button>
+              <button key={s} className="suggest" onClick={() => send(s)}>{s}</button>
             ))}
           </div>
         </div>
@@ -119,7 +121,7 @@ export function TrainerPage({ name }: { name: string }) {
           )}
         </div>
       )}
-      {error && <div className="chat-error">⚠️ {error}</div>}
+      {error && <div className="chat-error">{error}</div>}
       <div ref={bottomRef} />
 
       <form className="chat-input" onSubmit={(e) => { e.preventDefault(); send(text); }}>

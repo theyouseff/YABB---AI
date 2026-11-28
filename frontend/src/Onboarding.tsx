@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useState, type ReactNode } from "react";
 import { api, ApiError } from "./api";
+import { IconChevron } from "./components";
 import { n0 } from "./format";
 import { haptic, tg } from "./telegram";
 import { advice, assess, goalWarning, targetError, targetNote, type Body } from "./body";
@@ -24,10 +25,10 @@ type Step = (typeof STEPS)[number];
 const num = (s: string) => Number(s.replace(",", "."));
 const decimal = (v: string) => v.replace(/[^\d.,]/g, "").slice(0, 5);
 
-const GOALS: { id: Goal; icon: string; title: string; sub: string }[] = [
-  { id: "lose", icon: "📉", title: "Ozish", sub: "Vaznni kamaytirish" },
-  { id: "maintain", icon: "⚖️", title: "Vaznni saqlash", sub: "Hozirgi vaznda qolish" },
-  { id: "gain", icon: "📈", title: "Semirish", sub: "Vazn va mushak olish" },
+const GOALS: { id: Goal; title: string; sub: string }[] = [
+  { id: "lose", title: "Ozish", sub: "Vaznni kamaytirish" },
+  { id: "maintain", title: "Vaznni saqlash", sub: "Hozirgi vaznda qolish" },
+  { id: "gain", title: "Semirish", sub: "Vazn va mushak olish" },
 ];
 
 const PACES: Record<"lose" | "gain", { id: Pace; title: string; kg: number }[]> = {
@@ -43,10 +44,10 @@ const PACES: Record<"lose" | "gain", { id: Pace; title: string; kg: number }[]> 
   ],
 };
 
-const ACTIVITIES: { id: Activity; icon: string; title: string; sub: string }[] = [
-  { id: "low", icon: "🪑", title: "Kam", sub: "Asosan o'tirib ishlayman, sport deyarli yo'q" },
-  { id: "medium", icon: "🚶", title: "O'rtacha", sub: "Kuniga 7–10 ming qadam yoki haftada 3–4 mashg'ulot" },
-  { id: "high", icon: "🏋️", title: "Ko'p", sub: "Jismoniy ish yoki deyarli har kuni sport" },
+const ACTIVITIES: { id: Activity; title: string; sub: string }[] = [
+  { id: "low", title: "Kam", sub: "Asosan o'tirib ishlayman, sport deyarli yo'q" },
+  { id: "medium", title: "O'rtacha", sub: "Kuniga 7–10 ming qadam yoki haftada 3–4 mashg'ulot" },
+  { id: "high", title: "Ko'p", sub: "Jismoniy ish yoki deyarli har kuni sport" },
 ];
 
 function draftFrom(me: Me): Draft {
@@ -187,14 +188,14 @@ export default function Onboarding({ me, editing, onDone, onCancel }: {
   return (
     <div className="onb">
       <div className="onb-top">
-        {(i > 0 || onCancel) ? <button className="onb-back" onClick={back} aria-label="Orqaga">‹</button> : <span className="onb-back" />}
+        {(i > 0 || onCancel) ? <button className="onb-back" onClick={back} aria-label="Orqaga"><IconChevron dir="left" /></button> : <span className="onb-back" />}
         <div className="onb-progress"><i style={{ width: `${((i + 1) / steps.length) * 100}%` }} /></div>
         <span className="hint onb-count">{i + 1}/{steps.length}</span>
       </div>
 
       <div className="onb-body" key={step}>
         {step === "name" && (
-          <Q title={editing ? "Profilni tahrirlash" : "Keling, tanishaylik 👋"}
+          <Q title={editing ? "Profilni tahrirlash" : "Keling, tanishaylik"}
              sub={editing ? "O'zgargan ma'lumotlarni yangilang" : "Akkauntingiz shu ma'lumotlar bilan ochiladi"}>
             <Input label="Ism" value={d.first_name} onChange={(v) => set("first_name", v)} autoFocus />
             <Input label="Familiya" value={d.last_name} onChange={(v) => set("last_name", v)} placeholder="ixtiyoriy" />
@@ -204,8 +205,8 @@ export default function Onboarding({ me, editing, onDone, onCancel }: {
         {step === "about" && (
           <Q title="O'zingiz haqingizda" sub="Kaloriya me'yori jins va yoshga bog'liq">
             <div className="options two">
-              <Option on={d.sex === "male"} onClick={() => set("sex", "male")} icon="👨" title="Erkak" />
-              <Option on={d.sex === "female"} onClick={() => set("sex", "female")} icon="👩" title="Ayol" />
+              <Option on={d.sex === "male"} onClick={() => set("sex", "male")} title="Erkak" />
+              <Option on={d.sex === "female"} onClick={() => set("sex", "female")} title="Ayol" />
             </div>
             <Input label="Yoshingiz" value={d.age} onChange={(v) => set("age", v.replace(/\D/g, "").slice(0, 3))} numeric suffix="yosh" />
           </Q>
@@ -223,7 +224,7 @@ export default function Onboarding({ me, editing, onDone, onCancel }: {
           <Q title="Maqsadingiz qanday?" sub="Kunlik kaloriya shunga qarab hisoblanadi">
             <div className="options">
               {GOALS.map((g) => (
-                <Option key={g.id} on={d.goal === g.id} onClick={() => set("goal", g.id)} icon={g.icon} title={g.title} sub={g.sub}
+                <Option key={g.id} on={d.goal === g.id} onClick={() => set("goal", g.id)} title={g.title} sub={g.sub} radio
                   badge={body && body.category !== "teen" && body.suggestedGoal === g.id ? "Tavsiya" : undefined} />
               ))}
             </div>
@@ -238,7 +239,7 @@ export default function Onboarding({ me, editing, onDone, onCancel }: {
               placeholder={String(Math.round(weight + (d.goal === "lose" ? -5 : 5)))} />
             {body?.suggestedTarget != null && body.suggestedGoal === d.goal && String(body.suggestedTarget) !== d.target_weight_kg && (
               <button className="chip body-chip" onClick={() => { haptic.tap(); set("target_weight_kg", String(body.suggestedTarget)); }}>
-                💡 Tavsiya: {body.suggestedTarget} kg{body.category.startsWith("obese") ? " (birinchi bosqich)" : ""}
+                Tavsiya: {body.suggestedTarget} kg{body.category.startsWith("obese") ? " (birinchi bosqich)" : ""}
               </button>
             )}
             {Number.isFinite(diff) && d.target_weight_kg && !validate("target", d) && (
@@ -261,14 +262,14 @@ export default function Onboarding({ me, editing, onDone, onCancel }: {
           <Q title="Kuniga qancha harakat qilasiz?" sub="Sport va kundalik yurish">
             <div className="options">
               {ACTIVITIES.map((a) => (
-                <Option key={a.id} on={d.activity === a.id} onClick={() => set("activity", a.id)} icon={a.icon} title={a.title} sub={a.sub} />
+                <Option key={a.id} on={d.activity === a.id} onClick={() => set("activity", a.id)} title={a.title} sub={a.sub} radio />
               ))}
             </div>
           </Q>
         )}
 
         {step === "plan" && (
-          <Q title={`${d.first_name.trim()}, rejangiz tayyor 🎯`} sub="Kunlik me'yoringiz">
+          <Q title={`${d.first_name.trim()}, rejangiz tayyor`} sub="Kunlik me'yoringiz">
             {!plan && !serverError && <div className="skeleton" style={{ height: 220 }} />}
             {plan && (
               <>
@@ -277,22 +278,22 @@ export default function Onboarding({ me, editing, onDone, onCancel }: {
                   <span>kkal / kun</span>
                 </div>
                 <div className="stats3">
-                  <div className="stat"><small>Oqsil</small><b style={{ color: "var(--protein)" }}>{plan.protein_g} g</b></div>
-                  <div className="stat"><small>Yog'</small><b style={{ color: "var(--fat)" }}>{plan.fat_g} g</b></div>
-                  <div className="stat"><small>Uglevod</small><b style={{ color: "var(--carbs)" }}>{plan.carbs_g} g</b></div>
+                  <div className="stat"><small className="mdot"><i style={{ background: "var(--protein)" }} />Oqsil</small><b>{plan.protein_g}<span> g</span></b></div>
+                  <div className="stat"><small className="mdot"><i style={{ background: "var(--fat)" }} />Yog'</small><b>{plan.fat_g}<span> g</span></b></div>
+                  <div className="stat"><small className="mdot"><i style={{ background: "var(--carbs)" }} />Uglevod</small><b>{plan.carbs_g}<span> g</span></b></div>
                 </div>
                 <div className="card plan-notes">
                   {d.goal !== "maintain" && plan.weeks_to_target != null && (
-                    <p>📅 {d.target_weight_kg} kg ga taxminan <b>{plan.weeks_to_target} haftada</b> ({Math.max(1, Math.round(plan.weeks_to_target / 4.3))} oy) yetasiz — haftasiga ~{plan.kg_per_week} kg</p>
+                    <p>{d.target_weight_kg} kg ga taxminan <b>{plan.weeks_to_target} haftada</b> ({Math.max(1, Math.round(plan.weeks_to_target / 4.3))} oy) yetasiz — haftasiga ~{plan.kg_per_week} kg</p>
                   )}
-                  {d.goal === "maintain" && <p>⚖️ Shu me'yorda vazningiz o'zgarmay turadi</p>}
-                  <p>🔥 Organizm sarfi: kuniga ~{n0(plan.tdee)} kkal</p>
+                  {d.goal === "maintain" && <p>Shu me'yorda vazningiz o'zgarmay turadi</p>}
+                  <p>Organizm sarfi: kuniga ~{n0(plan.tdee)} kkal</p>
                   {body && body.category !== "teen" && (
-                    <p>📏 BMI {body.bmi} — {body.label.toLowerCase()} · sog'lom vazn {body.healthyMin}–{body.healthyMax} kg</p>
+                    <p>BMI {body.bmi} — {body.label.toLowerCase()} · sog'lom vazn {body.healthyMin}–{body.healthyMax} kg</p>
                   )}
-                  {plan.limited_by_minimum && <p>⚠️ Xavfsizlik uchun me'yor minimal chegarada qoldirildi, shuning uchun tezlik biroz sekinroq.</p>}
+                  {plan.limited_by_minimum && <p className="note-warn">Xavfsizlik uchun me'yor minimal chegarada qoldirildi, shuning uchun tezlik biroz sekinroq.</p>}
                 </div>
-                <p className="hint" style={{ textAlign: "center" }}>Keyin Sozlamalardan istalgan vaqt o'zgartirish mumkin</p>
+                <p className="hint" style={{ textAlign: "center" }}>Keyin Profil bo'limidan istalgan vaqt o'zgartirish mumkin</p>
               </>
             )}
           </Q>
@@ -302,7 +303,7 @@ export default function Onboarding({ me, editing, onDone, onCancel }: {
       <div className="onb-footer">
         {(touched && error) || serverError ? <div className="onb-error">{serverError || error}</div> : null}
         <button className="btn" disabled={busy || (step === "plan" && !plan)} onClick={next}>
-          {step === "plan" ? (busy ? "Saqlanmoqda…" : editing ? "Saqlash" : "Boshlash 🚀") : "Davom etish"}
+          {step === "plan" ? (busy ? "Saqlanmoqda…" : editing ? "Saqlash" : "Boshlash") : "Davom etish"}
         </button>
       </div>
     </div>
@@ -336,17 +337,16 @@ function Input({ label, value, onChange, numeric, suffix, placeholder, autoFocus
   );
 }
 
-function Option({ on, onClick, icon, title, sub, compact, badge }: {
-  on: boolean; onClick: () => void; icon?: string; title: string; sub?: string; compact?: boolean; badge?: string;
+function Option({ on, onClick, title, sub, compact, badge, radio }: {
+  on: boolean; onClick: () => void; title: string; sub?: string; compact?: boolean; badge?: string; radio?: boolean;
 }) {
   return (
     <button className={`option ${on ? "on" : ""} ${compact ? "compact" : ""}`} onClick={() => { haptic.tap(); onClick(); }}>
-      {icon && <span className="option-icon">{icon}</span>}
       <span className="option-text">
-        <b>{title}</b>
+        <b>{title}{badge && <span className="option-badge">{badge}</span>}</b>
         {sub && <small>{sub}</small>}
       </span>
-      {badge && <span className="option-badge">{badge}</span>}
+      {radio && <span className="option-radio" />}
     </button>
   );
 }
@@ -371,10 +371,10 @@ function BodyCard({ body, weight, height }: { body: Body; weight: number; height
       <p className="body-status">{status}</p>
       <p className="body-tip">{tip}</p>
       {body.seeDoctor && (
-        <p className="body-doctor">
+        <p className="body-warn">
           {body.category === "severe_under"
-            ? "⚕️ Bunday ozg'inlikda shifokorga ko'rining — sababini aniqlash muhim."
-            : "⚕️ Bunday vaznda o'zgarishni shifokor bilan kelishib boshlang — qon bosimi va qandni tekshirtiring."}
+            ? "Bunday ozg'inlikda shifokorga ko'rining — sababini aniqlash muhim."
+            : "Bunday vaznda o'zgarishni shifokor bilan kelishib boshlang — qon bosimi va qandni tekshirtiring."}
         </p>
       )}
     </div>

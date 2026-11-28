@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { api, ApiError } from "./api";
 import { MealRow, Sheet } from "./components";
 import { n0 } from "./format";
@@ -10,6 +10,19 @@ export type AnalyzeState =
   | { stage: "loading"; preview: string }
   | { stage: "done"; preview: string; result: RecognizeResult }
   | { stage: "error"; preview: string; message: string };
+
+/* Tahlil kutilayotganda bosqichlar navbat bilan ko'rsatiladi (oxirgisida to'xtaydi) */
+const PHASES = ["Rasm o'qilmoqda…", "Ovqat aniqlanmoqda…", "Kaloriya hisoblanmoqda…"];
+
+function AnalyzingPhase() {
+  const [i, setI] = useState(0);
+  useEffect(() => {
+    if (i >= PHASES.length - 1) return;
+    const t = setTimeout(() => setI(i + 1), 2500);
+    return () => clearTimeout(t);
+  }, [i]);
+  return <p className="hint pulse">{PHASES[i]}</p>;
+}
 
 export function AnalyzeSheet({
   state, onClose, onEdit, onRetry,
@@ -24,16 +37,17 @@ export function AnalyzeSheet({
       {state.stage === "loading" && (
         <div className="analyzing">
           <img src={state.preview} alt="" />
-          <p className="pulse">🤖 AI ovqatni tahlil qilmoqda…</p>
-          <p className="hint" style={{ fontWeight: 400, marginTop: 4 }}>Odatda 3–8 soniya</p>
+          <p className="analyzing-title">Ovqat tahlil qilinmoqda…</p>
+          <AnalyzingPhase />
+          <p className="hint">Odatda 3–8 soniya</p>
         </div>
       )}
 
       {state.stage === "error" && (
         <div className="analyzing">
-          <img src={state.preview} alt="" style={{ opacity: 0.5 }} />
-          <p>⚠️ {state.message}</p>
-          <div style={{ marginTop: 16 }}>
+          <img src={state.preview} alt="" className="dim" />
+          <p className="analyzing-title">{state.message}</p>
+          <div className="analyzing-actions">
             <button className="btn" onClick={onRetry}>Boshqa rasm tanlash</button>
             <button className="btn secondary" onClick={onClose}>Yopish</button>
           </div>
@@ -45,12 +59,10 @@ export function AnalyzeSheet({
         if (!result.is_food || result.saved_meals.length === 0) {
           return (
             <div className="analyzing">
-              <img src={state.preview} alt="" style={{ opacity: 0.5 }} />
-              <p>🤔 Rasmda ovqat topa olmadim</p>
-              <p className="hint" style={{ fontWeight: 400, marginTop: 4 }}>
-                Ovqatni yaqinroqdan, yorug' joyda rasmga olib ko'ring.
-              </p>
-              <div style={{ marginTop: 16 }}>
+              <img src={state.preview} alt="" className="dim" />
+              <p className="analyzing-title">Rasmda ovqat topilmadi</p>
+              <p className="hint">Ovqatni yaqinroqdan, yorug' joyda rasmga olib ko'ring.</p>
+              <div className="analyzing-actions">
                 <button className="btn" onClick={onRetry}>Qayta urinish</button>
               </div>
             </div>
@@ -59,7 +71,7 @@ export function AnalyzeSheet({
         const added = result.saved_meals.reduce((s, m) => s + m.kcal, 0);
         return (
           <>
-            <h2>✅ Bugungi ro'yxatga qo'shildi</h2>
+            <h2>Qo'shildi</h2>
             <p className="hint" style={{ margin: "0 0 8px" }}>Gramm noto'g'ri bo'lsa — ovqatni bosib tuzating</p>
             {result.saved_meals.map((m) => (
               <MealRow key={m.id} meal={m} onClick={() => onEdit(m)} />
@@ -70,7 +82,7 @@ export function AnalyzeSheet({
                 Bugun: <b>{n0(result.today_totals.kcal)}</b> / {n0(result.goal_kcal)}
               </span>
             </div>
-            <button className="btn" onClick={onClose}>Yaxshi</button>
+            <button className="btn" onClick={onClose}>Tayyor</button>
             {result.remaining_today <= 5 && (
               <p className="hint" style={{ textAlign: "center" }}>
                 Bugun yana {result.remaining_today} ta rasm tahlil qilish mumkin
@@ -157,7 +169,7 @@ export function EditMealSheet({
       </div>
 
       <button className="btn" disabled={!valid || busy} onClick={save}>Saqlash</button>
-      <button className="btn danger" disabled={busy} onClick={remove}>🗑 O'chirish</button>
+      <button className="btn danger" disabled={busy} onClick={remove}>O'chirish</button>
     </Sheet>
   );
 }

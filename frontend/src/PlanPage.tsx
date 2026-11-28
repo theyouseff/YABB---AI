@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useState } from "react";
 import { api, ApiError, assetUrl } from "./api";
 import { dayTitle, n0 } from "./format";
-import { Photo } from "./components";
+import { IconChevron, MacroDots, Photo } from "./components";
 import { confirmDialog, haptic } from "./telegram";
 import type { DayPlan, PlanMeal } from "./types";
 
@@ -126,14 +126,20 @@ export function PlanPage({ onEaten, onError }: { onEaten: (kcal: number) => void
       <>
         <div className="header"><h1>Ratsion</h1></div>
         <div className="card empty">
-          <div className="emoji pulse">🤖</div>
-          <p style={{ color: "var(--text)", fontWeight: 600 }}>
+          <div className="empty-title pulse">
             {state.regenerating ? "Yangi variant tuzilmoqda…" : "Sizga mos ratsion tuzilmoqda…"}
-          </p>
+          </div>
           <p>Bo'yingiz, vazningiz va maqsadingizga qarab. Odatda 10–30 soniya.</p>
         </div>
-        <div className="skeleton" style={{ height: 150, marginBottom: 12 }} />
-        <div className="skeleton" style={{ height: 150 }} />
+        {[0, 1].map((k) => (
+          <div className="card plan-meal" key={k}>
+            <div className="skeleton plan-sk-photo" />
+            <div className="plan-body plan-sk-body">
+              <div className="skeleton sk-line" style={{ width: "60%" }} />
+              <div className="skeleton sk-line" style={{ width: "40%" }} />
+            </div>
+          </div>
+        ))}
       </>
     );
   }
@@ -143,9 +149,8 @@ export function PlanPage({ onEaten, onError }: { onEaten: (kcal: number) => void
       <>
         <div className="header"><h1>Ratsion</h1></div>
         <div className="card empty">
-          <div className="emoji">⚠️</div>
           <p>{state.message}</p>
-          <button className="btn" style={{ marginTop: 16 }} onClick={load}>Qayta urinish</button>
+          <button className="btn" onClick={load}>Qayta urinish</button>
         </div>
       </>
     );
@@ -163,19 +168,12 @@ export function PlanPage({ onEaten, onError }: { onEaten: (kcal: number) => void
       </div>
 
       <div className="card">
-        <div className="row">
-          <div>
-            <div className="hint">Bugungi reja</div>
-            <div className="big-left">{n0(plan.total_kcal)} kkal</div>
-          </div>
-          <div className="spacer" />
-          <div style={{ textAlign: "right" }}>
-            <div className="hint">Yedingiz</div>
-            <div className="big-left">{eaten.length}/{plan.meals.length}</div>
-          </div>
+        <div className="plan-summary-top">
+          <div className="figure lg"><small>Bugungi reja</small><b>{n0(plan.total_kcal)}<span> kkal</span></b></div>
+          <div className="figure"><small>Yedingiz</small><b>{eaten.length} / {plan.meals.length}</b></div>
         </div>
-        <div className="bar" style={{ height: 8, marginTop: 10 }}>
-          <i style={{ width: `${Math.min(100, (eatenKcal / Math.max(1, plan.total_kcal)) * 100)}%`, background: "var(--accent)" }} />
+        <div className="bar plan-progress">
+          <i style={{ width: `${Math.min(100, (eatenKcal / Math.max(1, plan.total_kcal)) * 100)}%` }} />
         </div>
         <div className="plan-macros">
           <span><i style={{ background: "var(--protein)" }} />Oqsil {n0(plan.total_protein)} g</span>
@@ -192,17 +190,19 @@ export function PlanPage({ onEaten, onError }: { onEaten: (kcal: number) => void
         <>
           <div className="section-title">Tezroq natija uchun</div>
           <div className="card">
-            {plan.tips.map((t, i) => <p key={i} className="plan-tip">• {t}</p>)}
+            <ul className="plan-tips">
+              {plan.tips.map((t, i) => <li key={i}>{t}</li>)}
+            </ul>
           </div>
         </>
       )}
 
       {plan.variants_left > 0 ? (
-        <button className="btn secondary" onClick={regenerate}>
-          🔄 Boshqa variant ({plan.variants_left} ta qoldi)
+        <button className="text-btn plan-regen" onClick={regenerate}>
+          Boshqa variant · {plan.variants_left} ta qoldi
         </button>
       ) : (
-        <p className="hint" style={{ textAlign: "center" }}>Ertaga yangi ratsion tuziladi 🌙</p>
+        <p className="hint plan-end">Ertaga yangi ratsion tuziladi</p>
       )}
     </>
   );
@@ -214,46 +214,48 @@ function PlanMealCard({ meal: m, busy, onEat }: { meal: PlanMeal; busy: number |
     <div className={`card plan-meal ${m.eaten ? "eaten" : ""}`}>
       <div className="plan-photo-wrap">
         <Photo src={m.image_url} emoji={EMOJI[m.type]} className="plan-photo" />
-        <span className="plan-chip">{EMOJI[m.type]} {m.label}{m.time ? ` · ${m.time}` : ""}</span>
-        <span className="plan-chip plan-chip-kcal">{n0(m.kcal)} kkal</span>
+        <span className="plan-chip">{m.label}{m.time ? ` · ${m.time}` : ""}</span>
         {m.eaten && <span className="plan-chip plan-chip-done">✓ Yedingiz</span>}
-      </div>
-      {m.image_credit && <div className="plan-credit">{m.image_credit.startsWith("AI") ? "🎨" : "📷"} {m.image_credit}</div>}
-
-      <div className="plan-meal-title">{m.title}</div>
-      <div className="plan-meal-macros">
-        O {n0(m.protein)} g · Y {n0(m.fat)} g · U {n0(m.carbs)} g
+        {m.image_credit && <div className="plan-credit">{m.image_credit}</div>}
       </div>
 
-      <div className="plan-block-title">🧺 Masalliqlar</div>
-      <ul className="plan-items">
-        {m.items.map((it, i) => (
-          <li key={i}>
-            <span>{it.name}</span>
-            <span className="hint">{n0(it.grams)} g · {n0(it.kcal)} kkal</span>
-          </li>
-        ))}
-      </ul>
+      <div className="plan-body">
+        <div className="plan-title-row">
+          <div className="plan-meal-title">{m.title}</div>
+          <span className="meal-kcal">{n0(m.kcal)}<small>kkal</small></span>
+        </div>
+        <MacroDots protein={m.protein} fat={m.fat} carbs={m.carbs} />
 
-      {m.steps.length > 0 && (
-        <>
-          <button className="plan-recipe-toggle" onClick={() => { haptic.tap(); setOpen(!open); }}>
-            📖 Tayyorlash usuli <span className={`chev ${open ? "open" : ""}`}>›</span>
+        <div className="plan-block-title">Masalliqlar</div>
+        <ul className="plan-items">
+          {m.items.map((it, i) => (
+            <li key={i}>
+              <span>{it.name}</span>
+              <span className="hint">{n0(it.grams)} g · {n0(it.kcal)} kkal</span>
+            </li>
+          ))}
+        </ul>
+
+        {m.steps.length > 0 && (
+          <>
+            <button className={`plan-recipe-toggle ${open ? "open" : ""}`} aria-expanded={open} onClick={() => { haptic.tap(); setOpen(!open); }}>
+              Tayyorlash usuli <IconChevron dir="down" />
+            </button>
+            {open && (
+              <ol className="plan-steps">
+                {m.steps.map((st, i) => <li key={i}>{st}</li>)}
+              </ol>
+            )}
+          </>
+        )}
+        {m.note && <p className="plan-note">{m.note}</p>}
+
+        {!m.eaten && (
+          <button className="btn tinted" disabled={busy !== null} onClick={onEat}>
+            {busy === m.index ? "Qo'shilmoqda…" : `Yedim · +${n0(m.kcal)} kkal`}
           </button>
-          {open && (
-            <ol className="plan-steps">
-              {m.steps.map((st, i) => <li key={i}>{st}</li>)}
-            </ol>
-          )}
-        </>
-      )}
-      {m.note && <p className="plan-note">💡 {m.note}</p>}
-
-      {!m.eaten && (
-        <button className="btn" disabled={busy !== null} onClick={onEat}>
-          {busy === m.index ? "Qo'shilmoqda…" : "✅ Yedim — hisobga qo'shish"}
-        </button>
-      )}
+        )}
+      </div>
     </div>
   );
 }

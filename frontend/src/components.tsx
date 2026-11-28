@@ -6,7 +6,7 @@ import type { Meal, Totals } from "./types";
 
 /* ---------- Ikonkalar ---------- */
 const Svg = ({ children }: { children: ReactNode }) => (
-  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.75" strokeLinecap="round" strokeLinejoin="round">
     {children}
   </svg>
 );
@@ -46,27 +46,33 @@ export const IconSettings = () => (
     <circle cx="10" cy="17" r="2" />
   </Svg>
 );
+const CHEVRON = { left: "M15 6l-6 6 6 6", right: "M9 6l6 6-6 6", down: "M6 9l6 6 6-6" } as const;
+export const IconChevron = ({ dir }: { dir: keyof typeof CHEVRON }) => (
+  <Svg>
+    <path d={CHEVRON[dir]} />
+  </Svg>
+);
 
 /* ---------- Kaloriya halqasi ---------- */
 export function Ring({ value, goal }: { value: number; goal: number }) {
-  const r = 54;
+  const r = 69;
   const c = 2 * Math.PI * r;
   const ratio = goal > 0 ? value / goal : 0;
   const over = ratio > 1;
   return (
     <div className="ring">
-      <svg viewBox="0 0 132 132">
-        <circle cx="66" cy="66" r={r} stroke="var(--line)" strokeWidth="12" fill="none" />
+      <svg viewBox="0 0 148 148">
+        <circle cx="74" cy="74" r={r} stroke="var(--fill)" strokeWidth="10" fill="none" />
         <circle
-          cx="66" cy="66" r={r} fill="none" strokeWidth="12" strokeLinecap="round"
+          cx="74" cy="74" r={r} fill="none" strokeWidth="10" strokeLinecap="round"
           stroke={over ? "var(--danger)" : "var(--accent)"}
           strokeDasharray={c} strokeDashoffset={c * (1 - Math.min(ratio, 1))}
           style={{ transition: "stroke-dashoffset .6s ease" }}
         />
       </svg>
       <div className="ring-center">
-        <b>{n0(value)}</b>
-        <span>/ {n0(goal)} kkal</span>
+        <b className={over ? "over" : ""}>{n0(Math.abs(goal - value))}</b>
+        <span>{over ? "kkal ortiqcha" : "kkal qoldi"}</span>
       </div>
     </div>
   );
@@ -111,6 +117,17 @@ export function Photo({ src, emoji = "🍽", className = "" }: { src?: string | 
 
 const SOURCE_EMOJI: Record<string, string> = { ai: "📷", plan: "🥗", manual: "✏️" };
 
+/* ---------- Rangli nuqtali makrolar: oqsil · yog' · uglevod ---------- */
+export function MacroDots({ protein, fat, carbs }: { protein: number; fat: number; carbs: number }) {
+  return (
+    <div className="mdots">
+      <span className="mdot"><i style={{ background: "var(--protein)" }} />{n0(protein)}</span>
+      <span className="mdot"><i style={{ background: "var(--fat)" }} />{n0(fat)}</span>
+      <span className="mdot"><i style={{ background: "var(--carbs)" }} />{n0(carbs)}</span>
+    </div>
+  );
+}
+
 /* ---------- Bitta ovqat kartochkasi ---------- */
 export function MealRow({ meal, timeZone, onClick }: { meal: Meal; timeZone?: string; onClick?: () => void }) {
   return (
@@ -119,15 +136,31 @@ export function MealRow({ meal, timeZone, onClick }: { meal: Meal; timeZone?: st
       <span className="meal-main">
         <div className="meal-name">{meal.name}</div>
         <div className="meal-sub">
-          {timeZone && <span className="meal-time">🕐 {timeHM(meal.eaten_at, timeZone)}</span>}
-          <span>{n0(meal.grams)} g</span>
+          {timeZone ? `${timeHM(meal.eaten_at, timeZone)} · ` : ""}{n0(meal.grams)} g
         </div>
-        <div className="meal-macros">O {n0(meal.protein)} · Y {n0(meal.fat)} · U {n0(meal.carbs)}</div>
+        <MacroDots protein={meal.protein} fat={meal.fat} carbs={meal.carbs} />
       </span>
       <span className="meal-kcal">
         {n0(meal.kcal)}<small>kkal</small>
       </span>
     </button>
+  );
+}
+
+/* ---------- Ro'yxat ko'rinishidagi skelet ---------- */
+export function SkeletonRows({ count = 3 }: { count?: number }) {
+  return (
+    <>
+      {Array.from({ length: count }, (_, i) => (
+        <div className="sk-row" key={i}>
+          <div className="skeleton sk-photo" />
+          <div className="sk-lines">
+            <div className="skeleton sk-line" style={{ width: "60%" }} />
+            <div className="skeleton sk-line" style={{ width: "40%" }} />
+          </div>
+        </div>
+      ))}
+    </>
   );
 }
 

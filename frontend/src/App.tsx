@@ -94,7 +94,7 @@ export default function App() {
     return (
       <div className="app">
         <div className="card empty" style={{ marginTop: 40 }}>
-          <div className="emoji">🔒</div>
+          <div className="icon-circle"><IconSettings /></div>
           <p>{fatal}</p>
         </div>
       </div>
@@ -116,7 +116,7 @@ export default function App() {
             setTimeout(() => prefetchPlan().catch(() => undefined), 1500);
             setTab("today");
             reloadDay();
-            toast.show({ text: me.onboarded ? "✅ Profil yangilandi" : `🎉 Xush kelibsiz, ${m.first_name}!` });
+            toast.show({ text: me.onboarded ? "Profil yangilandi" : `Xush kelibsiz, ${m.first_name}!` });
           }}
         />
         <Toast msg={toast.msg} onDone={toast.clear} />
@@ -125,14 +125,14 @@ export default function App() {
   }
 
   return (
-    <div className="app">
+    <div className={`app ${tab === "today" ? "has-fab" : ""}`}>
       {!me ? (
         <TodayPage me={{} as Me} day={null} onEdit={() => undefined} />
       ) : tab === "today" ? (
         <TodayPage me={me} day={day} onEdit={setEditing} />
       ) : tab === "plan" ? (
         <PlanPage
-          onEaten={(kcal) => { reloadDay(); toast.show({ text: `✅ +${Math.round(kcal)} kkal bugungi hisobga qo'shildi` }); }}
+          onEaten={(kcal) => { reloadDay(); toast.show({ text: `+${Math.round(kcal)} kkal qo'shildi` }); }}
           onError={(text) => toast.show({ text, error: true })}
         />
       ) : tab === "trainer" ? (
@@ -143,7 +143,7 @@ export default function App() {
         <SettingsPage
           me={me}
           onEditProfile={() => setEditProfile(true)}
-          onSaved={(m) => { setMe(m); reloadDay(); toast.show({ text: "✅ Saqlandi" }); }}
+          onSaved={(m) => { setMe(m); reloadDay(); toast.show({ text: "Saqlandi" }); }}
           onError={(text) => toast.show({ text, error: true })}
         />
       )}
@@ -163,7 +163,7 @@ export default function App() {
             ["plan", "Ratsion", <IconPlan key="i" />],
             ["trainer", "Trener", <IconChat key="i" />],
             ["history", "Tarix", <IconChart key="i" />],
-            ["settings", "Sozlamalar", <IconSettings key="i" />],
+            ["settings", "Profil", <IconSettings key="i" />],
           ] as const).map(([id, label, icon]) => (
             <button key={id} className={`tab ${tab === id ? "active" : ""}`} onClick={() => { haptic.tap(); setTab(id); }}>
               {icon}
@@ -186,8 +186,8 @@ export default function App() {
         <EditMealSheet
           meal={editing}
           onClose={closeEdit}
-          onSaved={(m) => { patchAnalyze((ms) => ms.map((x) => (x.id === m.id ? m : x))); setEditing(null); reloadDay(); toast.show({ text: "✅ Yangilandi" }); }}
-          onDeleted={(id) => { patchAnalyze((ms) => ms.filter((x) => x.id !== id)); setEditing(null); reloadDay(); toast.show({ text: "🗑 O'chirildi" }); }}
+          onSaved={(m) => { patchAnalyze((ms) => ms.map((x) => (x.id === m.id ? m : x))); setEditing(null); reloadDay(); toast.show({ text: "Yangilandi" }); }}
+          onDeleted={(id) => { patchAnalyze((ms) => ms.filter((x) => x.id !== id)); setEditing(null); reloadDay(); toast.show({ text: "O'chirildi" }); }}
           onError={(text) => toast.show({ text, error: true })}
         />
       )}

@@ -87,7 +87,7 @@ export function advice(b: Body, weightKg: number): { status: string; tip: string
       };
     case "normal":
       return {
-        status: "Siz sog'lom oraliqdasiz 👍",
+        status: "Siz sog'lom oraliqdasiz",
         tip: "Tavsiya: vaznni saqlash. Xohlasangiz, mashq bilan tanani shaklga keltirasiz: yog' kamayadi, mushak ko'payadi.",
       };
     case "over":
@@ -110,11 +110,11 @@ export function goalWarning(b: Body | null, goal: Goal | null): { text: string; 
   const obese = b.category.startsWith("obese");
   if (goal === "lose" && under) return { text: "Vazningiz hozir ham me'yordan kam — ozish sog'liq uchun xavfli.", block: true };
   if (goal === "gain" && obese) {
-    return { text: "⚠️ Vazningiz me'yordan ancha yuqori — semirish yurak va bo'g'imlarga og'irlik qiladi. Mushak olmoqchi bo'lsangiz, «Vaznni saqlash» + mashq yaxshiroq.", block: false };
+    return { text: "Vazningiz me'yordan ancha yuqori — semirish yurak va bo'g'imlarga og'irlik qiladi. Mushak olmoqchi bo'lsangiz, «Vaznni saqlash» + mashq yaxshiroq.", block: false };
   }
-  if (goal === "gain" && b.category === "over") return { text: "⚠️ Vazningiz allaqachon me'yordan yuqori. Semirishdan ko'ra mushak uchun mashq qilgan ma'qul.", block: false };
-  if (goal === "maintain" && obese) return { text: "💡 Hech bo'lmasa 10% ozish sog'lig'ingizga katta foyda beradi.", block: false };
-  if (goal === "maintain" && under) return { text: `💡 ${b.healthyMin} kg gacha vazn olish sog'lig'ingiz uchun foydali bo'lardi.`, block: false };
+  if (goal === "gain" && b.category === "over") return { text: "Vazningiz allaqachon me'yordan yuqori. Semirishdan ko'ra mushak uchun mashq qilgan ma'qul.", block: false };
+  if (goal === "maintain" && obese) return { text: "Hech bo'lmasa 10% ozish sog'lig'ingizga katta foyda beradi.", block: false };
+  if (goal === "maintain" && under) return { text: `${b.healthyMin} kg gacha vazn olish sog'lig'ingiz uchun foydali bo'lardi.`, block: false };
   return null;
 }
 
@@ -127,9 +127,9 @@ export function targetError(b: Body | null, goal: Goal | null, target: number): 
 export function targetNote(b: Body | null, goal: Goal | null, target: number, heightCm: number): string {
   if (!b || !Number.isFinite(target)) return "";
   const tBmi = target / (heightCm / 100) ** 2;
-  if (goal === "gain" && tBmi >= 30) return "⚠️ Bu vazn semizlik darajasiga kiradi — kamroq maqsad tanlang.";
+  if (goal === "gain" && tBmi >= 30) return "Bu vazn semizlik darajasiga kiradi — kamroq maqsad tanlang.";
   if (goal === "lose" && b.category.startsWith("obese") && target < (b.suggestedTarget ?? 0) - 1) {
-    return "💡 Katta maqsad — yaxshi. Lekin avval birinchi bosqichga (−10%) yeting, keyin davom etasiz.";
+    return "Katta maqsad — yaxshi. Lekin avval birinchi bosqichga (−10%) yeting, keyin davom etasiz.";
   }
   return "";
 }
