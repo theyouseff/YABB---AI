@@ -52,6 +52,7 @@ export const api = {
   saveProfile: (p: ProfileIn) => request<{ me: Me; plan: Plan }>("/profile", json("PUT", p)),
   plan: () => request<DayPlan>("/plan/today"),
   regeneratePlan: () => request<DayPlan>("/plan/today/regenerate", { method: "POST" }),
+  planFromProducts: (products: string) => request<DayPlan>("/plan/today/from-products", json("POST", { products })),
   eatPlanMeal: (index: number) => request<{ plan: DayPlan; added: Meal[] }>(`/plan/today/meals/${index}/eat`, { method: "POST" }),
   chatHistory: () => request<ChatMessage[]>("/chat?limit=100"),
   chatSend: (text: string) => request<{ question: ChatMessage; reply: ChatMessage }>("/chat", json("POST", { text })),

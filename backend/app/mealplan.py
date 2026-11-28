@@ -69,6 +69,8 @@ class PlanMeal(BaseModel):
 class DayMenu(BaseModel):
     meals: List[PlanMeal] = Field(min_length=3, max_length=6)
     tips: List[str] = Field(default_factory=list, max_length=5)
+    # Foydalanuvchi "o'zimdagi mahsulotlardan" deb yozgan ro'yxat (AI emas, server to'ldiradi)
+    products: str = ""
 
     @field_validator("tips")
     @classmethod
@@ -122,7 +124,7 @@ JSON format:
 type is one of: breakfast, lunch, dinner, snack."""
 
 
-def build_user_prompt(user: User, day: date, avoid: Sequence[str], variant: int = 0) -> str:
+def build_user_prompt(user: User, day: date, avoid: Sequence[str], variant: int = 0, products: str = "") -> str:
     age = date.today().year - user.birth_year if user.birth_year else "unknown"
     lines = [
         f"Date: {day.isoformat()} ({WEEKDAYS[day.weekday()]})",
@@ -133,7 +135,15 @@ def build_user_prompt(user: User, day: date, avoid: Sequence[str], variant: int 
         f"Daily target: {user.daily_kcal_goal} kcal, protein {user.protein_goal or '?'} g, "
         f"fat {user.fat_goal or '?'} g, carbs {user.carbs_goal or '?'} g",
     ]
-    if avoid:
+    if products:
+        lines.append(
+            "AVAILABLE PRODUCTS — the person has ONLY these at home (written in Uzbek/Russian): " + products + ". "
+            "Build every meal ONLY from these products; you may add only water, salt, spices, herbs and a little "
+            "cooking oil. Do not invent other ingredients. If a product list is too small for a meal, make the "
+            "simplest possible meal from it. Still hit the daily calorie and protein targets as close as possible "
+            "by adjusting portions. Mention in tips which 1-2 cheap products would improve the plan."
+        )
+    elif avoid:
         lines.append("Recently eaten (do NOT repeat): " + "; ".join(dict.fromkeys(avoid)))
     if variant:
         lines.append(f"This is alternative #{variant + 1} for the same day — make it clearly different.")
@@ -247,6 +257,7 @@ class PlanOut(BaseModel):
     tips: List[str]
     variants_left: int
     provider: Optional[str] = None
+    products: Optional[str] = None  # "o'zimdagi mahsulotlardan" tuzilgan bo'lsa — o'sha ro'yxat
 
 
 def plan_out(menu: DayMenu, day: date, target_kcal: int, eaten: Sequence[int], variants_left: int,
@@ -269,4 +280,5 @@ def plan_out(menu: DayMenu, day: date, target_kcal: int, eaten: Sequence[int], v
         total_fat=round(sum(m.fat for m in meals)),
         total_carbs=round(sum(m.carbs for m in meals)),
         meals=meals, tips=menu.tips, variants_left=variants_left, provider=provider,
+        products=menu.products or None,
     )

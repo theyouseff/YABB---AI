@@ -308,9 +308,12 @@ def _plan_view(row: MealPlan, user: User, images: Optional[DishImageWorker] = No
 
 async def get_today_plan(
     session: AsyncSession, chain: FoodRecognizerChain, user: User, regenerate: bool = False,
-    images: Optional[DishImageWorker] = None, day: Optional[date] = None,
+    images: Optional[DishImageWorker] = None, day: Optional[date] = None, products: str = "",
 ):
-    """Bugungi (yoki `day`) ratsionni qaytaradi; yo'q bo'lsa (yoki "boshqa variant" so'ralsa) AI bilan tuzadi."""
+    """Bugungi (yoki `day`) ratsionni qaytaradi; yo'q bo'lsa (yoki "boshqa variant" so'ralsa) AI bilan tuzadi.
+    `products` — foydalanuvchida bor mahsulotlar: ratsion faqat ulardan tuziladi (yangi variant hisoblanadi)."""
+    products = " ".join((products or "").split())[:500]
+    regenerate = regenerate or bool(products)
     if user.onboarded_at is None:
         raise NotOnboarded()
     tz = user_tz(user.timezone)
@@ -328,7 +331,7 @@ async def get_today_plan(
         variant = 0 if row is None else row.variant + 1
         if row is not None:
             avoid += DayMenu.model_validate_json(row.menu_json).dish_titles()
-        prompt = build_user_prompt(user, today, avoid, variant)
+        prompt = build_user_prompt(user, today, avoid, variant, products)
         try:
             out = await chain.generate(PLAN_SYSTEM_PROMPT, prompt, parse_menu, temperature=0.9,
                                        timeout_seconds=PLAN_TIMEOUT)
@@ -343,6 +346,7 @@ async def get_today_plan(
             raise AIUnavailable()
 
         menu = fit_to_target(out.value, user.daily_kcal_goal)
+        menu.products = products
         if row is None:
             row = MealPlan(user_id=user.id, day=today)
             session.add(row)

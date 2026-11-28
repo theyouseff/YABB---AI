@@ -93,9 +93,10 @@ svg { display: block; flex-shrink: 0; }
 .hero-athlete {
   position: absolute; z-index: -1; top: calc(-8px - var(--safe-top)); right: -16px;
   width: 66%; max-width: 300px; aspect-ratio: 640 / 700; object-fit: cover; object-position: 50% 15%;
-  opacity: .85; pointer-events: none; user-select: none;
-  -webkit-mask-image: radial-gradient(ellipse 70% 70% at 62% 38%, #000 30%, transparent 75%);
-  mask-image: radial-gradient(ellipse 70% 70% at 62% 38%, #000 30%, transparent 75%);
+  opacity: .6; filter: brightness(.8); pointer-events: none; user-select: none;
+  /* Pastga va chapga qarab fonga eriydi — matn rasm ustida ham o'qiladi */
+  -webkit-mask-image: radial-gradient(ellipse 62% 58% at 64% 30%, #000 22%, transparent 72%);
+  mask-image: radial-gradient(ellipse 62% 58% at 64% 30%, #000 22%, transparent 72%);
 }
 .today-hero .header { margin-bottom: 20px; align-items: flex-start; }
 
@@ -114,7 +115,11 @@ svg { display: block; flex-shrink: 0; }
 .ring-center b { font-size: clamp(30px, 9vw, 38px); line-height: 1.05; font-weight: 800; letter-spacing: -.02em; font-variant-numeric: tabular-nums; }
 .ring.over .ring-center b { color: var(--danger); }
 .ring-center > span:last-child { font-size: 14px; color: #d6d6db; margin-top: 6px; }
-.ring-side { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 22px; text-shadow: 0 1px 8px rgba(0, 0, 0, .6); }
+.ring-side { position: relative; flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 22px;
+  text-shadow: 0 1px 2px rgba(0, 0, 0, .9), 0 2px 12px rgba(0, 0, 0, .8); }
+/* Raqamlar ortidagi yumshoq qorong'i soya (rasm ustida kontrast uchun) */
+.ring-side::before { content: ""; position: absolute; inset: -18px -16px -18px -14px; z-index: -1; pointer-events: none;
+  background: radial-gradient(closest-side, rgba(10, 10, 12, .82), rgba(10, 10, 12, .5) 60%, rgba(10, 10, 12, 0)); }
 
 /* Ikonka + kichik yorliq + katta raqam */
 .figure { display: flex; align-items: center; gap: 12px; }
@@ -764,3 +769,28 @@ svg { display: block; flex-shrink: 0; }
   *, *::before, *::after { animation: none !important; transition: none !important; }
   .skeleton { background: #1a1a1e; }
 }
+
+/* --- Ratsion: o'zimdagi mahsulotlardan --- */
+.products-cta {
+  width: 100%; display: flex; align-items: center; gap: 12px; text-align: left; margin-bottom: var(--s3);
+  padding: 14px 14px 14px 12px; border-radius: var(--r-lg); background: var(--card); border: 1px solid rgba(255, 122, 26, .35);
+  box-shadow: 0 0 0 1px rgba(255, 122, 26, .05), 0 6px 24px rgba(255, 122, 26, .08);
+}
+.products-cta:disabled { opacity: .5; border-color: var(--border); box-shadow: none; }
+.products-cta-icon { flex: none; width: 44px; height: 44px; border-radius: 14px; display: flex; align-items: center; justify-content: center;
+  background: rgba(255, 122, 26, .14); color: var(--accent); }
+.products-cta-icon svg { width: 24px; height: 24px; }
+.products-cta-text { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
+.products-cta-text b { font-size: 16px; font-weight: 700; }
+.products-cta-text small { font-size: 13px; color: var(--hint); line-height: 1.35; }
+.products-cta > svg { width: 20px; height: 20px; color: var(--hint); flex: none; }
+.products-note { margin: 0 2px var(--s3); font-size: 13px; line-height: 1.45; color: var(--hint); }
+.products-note span { color: var(--accent); font-weight: 600; }
+.products-input {
+  width: 100%; margin: 14px 0 12px; padding: 12px 14px; border-radius: 16px; resize: none; min-height: 104px;
+  background: var(--card-2); border: 1px solid var(--border); font-size: 16px; line-height: 1.45; outline: none;
+}
+.products-input:focus { border-color: rgba(255, 122, 26, .6); }
+.products-input::placeholder { color: var(--hint); }
+.products-quick { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 18px; }
+.products-foot { text-align: center; margin-top: 10px; font-size: 12px; }

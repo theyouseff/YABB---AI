@@ -181,3 +181,24 @@ def test_steps_accept_dicts_and_text():
     data["meals"][1]["steps"] = "Bir.\nIkki."
     menu = parse_menu(json.dumps(data))
     assert menu.meals[0].steps == ["Birinchi.", "Ikkinchi."] and menu.meals[1].steps == ["Bir.", "Ikki."]
+
+
+@pytest.mark.asyncio
+async def test_plan_from_own_products(make_client):  # noqa: F811
+    ai = PlanAI()
+    c = await make_client([ai])
+    await onboard(c)
+    first = (await c.get("/api/plan/today", headers=auth())).json()
+    assert first["products"] is None
+    r = await c.post("/api/plan/today/from-products", json={"products": "tuxum, guruch, tovuq,  kartoshka"},
+                     headers=auth())
+    assert r.status_code == 200, r.text
+    plan = r.json()
+    assert plan["products"] == "tuxum, guruch, tovuq, kartoshka"
+    assert plan["variants_left"] == first["variants_left"] - 1
+    assert "AVAILABLE PRODUCTS" in ai.prompts[-1] and "tuxum, guruch" in ai.prompts[-1]
+    assert "Recently eaten" not in ai.prompts[-1]
+    # saqlangan — qayta ochilganda ham mahsulotlar ro'yxati ko'rinadi
+    assert (await c.get("/api/plan/today", headers=auth())).json()["products"] == plan["products"]
+    bad = await c.post("/api/plan/today/from-products", json={"products": " "}, headers=auth())
+    assert bad.status_code == 422

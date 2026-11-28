@@ -147,6 +147,8 @@ export interface DayPlan {
   tips: string[];
   variants_left: number;
   provider: string | null;
+  /** "O'zimdagi mahsulotlardan" tuzilgan bo'lsa — foydalanuvchi yozgan ro'yxat */
+  products?: string | null;
 }
 
 export interface ChatMessage {

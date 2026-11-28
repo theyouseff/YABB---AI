@@ -2,7 +2,7 @@ import { useCallback, useEffect, useState } from "react";
 import { api, ApiError, assetUrl } from "./api";
 import { dayTitle, n0 } from "./format";
 import {
-  DateLine, IconChefHat, IconChevron, IconClock, IconHeart, IconSearch, MacroDots, Photo, Sheet,
+  DateLine, IconBowl, IconChefHat, IconChevron, IconClock, IconHeart, IconSearch, MacroDots, Photo, Sheet,
 } from "./components";
 import { confirmDialog, haptic } from "./telegram";
 import type { Dish, DishEaten, DayPlan, PlanItem, PlanMeal } from "./types";
@@ -66,7 +66,7 @@ export function prefetchPlan(): Promise<DayPlan> {
 }
 
 type State =
-  | { kind: "loading"; regenerating?: boolean }
+  | { kind: "loading"; regenerating?: boolean; fromProducts?: boolean }
   | { kind: "ready"; plan: DayPlan }
   | { kind: "error"; message: string };
 
@@ -86,11 +86,13 @@ export function PlanPage({ onEaten, onError }: { onEaten: (kcal: number) => void
   const [dish, setDish] = useState<Dish | null>(null);
   const [ingredient, setIngredient] = useState<PlanItem | null>(null);
   const [favBusy, setFavBusy] = useState(false);
+  const [productsOpen, setProductsOpen] = useState(false);
 
   const show = useCallback((plan: DayPlan) => { remember(plan); setState({ kind: "ready", plan }); }, []);
   // Sheet'ning BackButton effekti qayta ulanmasligi uchun yopish funksiyalari barqaror
   const closeDish = useCallback(() => setDish(null), []);
   const closeIngredient = useCallback(() => setIngredient(null), []);
+  const closeProducts = useCallback(() => setProductsOpen(false), []);
 
   const load = useCallback(() => {
     // Keshdagi ratsion darhol ko'rinadi, yangisi jimgina tekshiriladi
@@ -220,6 +222,23 @@ export function PlanPage({ onEaten, onError }: { onEaten: (kcal: number) => void
     }
   }
 
+  /** "O'zimdagi mahsulotlardan ratsion": AI faqat yozilgan mahsulotlardan tuzadi */
+  async function fromProducts(products: string) {
+    if (state.kind !== "ready") return;
+    haptic.tap();
+    setProductsOpen(false);
+    const prev = state.plan;
+    setState({ kind: "loading", fromProducts: true });
+    try {
+      show(await api.planFromProducts(products));
+      haptic.success();
+    } catch (e) {
+      haptic.error();
+      onError(errText(e, "Ratsion tuzib bo'lmadi"));
+      setState({ kind: "ready", plan: prev });
+    }
+  }
+
   async function eat(index: number) {
     setBusyMeal(index);
     try {
@@ -283,7 +302,8 @@ export function PlanPage({ onEaten, onError }: { onEaten: (kcal: number) => void
           <>
             <div className="card empty">
               <div className="empty-title pulse">
-                {state.regenerating ? "Yangi variant tuzilmoqda…" : "Sizga mos ratsion tuzilmoqda…"}
+                {state.fromProducts ? "Mahsulotlaringizdan ratsion tuzilmoqda…"
+                  : state.regenerating ? "Yangi variant tuzilmoqda…" : "Sizga mos ratsion tuzilmoqda…"}
               </div>
               <p>Bo'yingiz, vazningiz va maqsadingizga qarab. Odatda 10–30 soniya.</p>
             </div>
@@ -304,6 +324,25 @@ export function PlanPage({ onEaten, onError }: { onEaten: (kcal: number) => void
           </div>
         ) : (
           <>
+            <button
+              className="products-cta" disabled={state.plan.variants_left <= 0}
+              onClick={() => { haptic.tap(); setProductsOpen(true); }}
+            >
+              <span className="products-cta-icon"><IconBowl /></span>
+              <span className="products-cta-text">
+                <b>O'zimdagi mahsulotlardan ratsion</b>
+                <small>{state.plan.variants_left > 0 ? "Uyingizda bor narsalarni yozing — AI shulardan tuzadi"
+                  : "Bugungi variantlar tugadi — ertaga qayta urinib ko'ring"}</small>
+              </span>
+              <IconChevron dir="right" />
+            </button>
+
+            {state.plan.products && (
+              <div className="products-note">
+                <span>Sizdagi mahsulotlardan:</span> {state.plan.products}
+              </div>
+            )}
+
             {state.plan.meals.map((m) => (
               <PlanMealCard
                 key={m.index} meal={m} busy={busyMeal} favBusy={favBusy}
@@ -370,6 +409,7 @@ export function PlanPage({ onEaten, onError }: { onEaten: (kcal: number) => void
         />
       )}
       {ingredient && <IngredientSheet item={ingredient} onClose={closeIngredient} />}
+      {productsOpen && <ProductsSheet initial={plan?.products || lastProducts()} onClose={closeProducts} onSubmit={fromProducts} />}
     </>
   );
 }
@@ -569,6 +609,56 @@ function IngredientSheet({ item, onClose }: { item: PlanItem; onClose: () => voi
         <p className="hint sheet-foot">100 g da {n0((item.kcal / item.grams) * 100)} kkal</p>
       )}
       <button className="btn secondary" onClick={onClose}>Yopish</button>
+    </Sheet>
+  );
+}
+
+
+/* ---------- O'zimdagi mahsulotlardan ratsion ---------- */
+const PRODUCTS_KEY = "my-products-v1";
+const QUICK_PRODUCTS = ["Tuxum", "Tovuq", "Mol go'shti", "Guruch", "Grechka", "Kartoshka", "Makaron", "Non",
+  "Tvorog", "Qatiq", "Sut", "Pomidor", "Bodring", "Sabzi", "Piyoz", "Olma", "Banan", "Yong'oq"];
+
+function lastProducts(): string {
+  try { return localStorage.getItem(PRODUCTS_KEY) || ""; } catch { return ""; }
+}
+
+function ProductsSheet({ initial, onClose, onSubmit }: {
+  initial: string; onClose: () => void; onSubmit: (products: string) => void;
+}) {
+  const [text, setText] = useState(initial);
+  const list = text.split(/[,\n]/).map((x) => x.trim().toLowerCase()).filter(Boolean);
+  const has = (p: string) => list.includes(p.toLowerCase());
+  const toggle = (p: string) => {
+    haptic.tap();
+    setText((prev) => {
+      const items = prev.split(/[,\n]/).map((x) => x.trim()).filter(Boolean);
+      const on = items.some((x) => x.toLowerCase() === p.toLowerCase());
+      return (on ? items.filter((x) => x.toLowerCase() !== p.toLowerCase()) : [...items, p]).join(", ");
+    });
+  };
+  const ready = text.trim().length >= 3;
+  const submit = () => {
+    const value = text.split(/[,\n]/).map((x) => x.trim()).filter(Boolean).join(", ");
+    try { localStorage.setItem(PRODUCTS_KEY, value); } catch { /* ignore */ }
+    onSubmit(value);
+  };
+  return (
+    <Sheet onClose={onClose} className="products-sheet">
+      <h2>O'zimdagi mahsulotlar</h2>
+      <p className="hint">Uyingizda bor mahsulotlarni yozing (vergul bilan). AI bugungi ratsionni faqat shulardan tuzadi — tuz, ziravor va yog' hisobga kirmaydi.</p>
+      <textarea
+        className="products-input" rows={4} maxLength={500} value={text} autoFocus
+        placeholder="Masalan: tuxum, tovuq, guruch, kartoshka, pomidor, qatiq, olma"
+        onChange={(e) => setText(e.target.value)}
+      />
+      <div className="products-quick">
+        {QUICK_PRODUCTS.map((p) => (
+          <button key={p} className={`chip ${has(p) ? "on" : ""}`} onClick={() => toggle(p)}>{p}</button>
+        ))}
+      </div>
+      <button className="btn" disabled={!ready} onClick={submit}>Ratsion tuzish</button>
+      <p className="hint products-foot">Bu bugungi variantlardan biri hisoblanadi.</p>
     </Sheet>
   );
 }

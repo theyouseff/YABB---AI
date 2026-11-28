@@ -3,7 +3,7 @@ from __future__ import annotations
 from typing import List
 
 from fastapi import APIRouter, Depends, HTTPException, status
-from pydantic import BaseModel
+from pydantic import BaseModel, Field
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from ..ai import FoodRecognizerChain
@@ -21,9 +21,13 @@ class EatOut(BaseModel):
     added: List[MealOut]
 
 
-async def _plan(session, chain, user, regenerate: bool, images) -> PlanOut:
+class ProductsIn(BaseModel):
+    products: str = Field(min_length=3, max_length=500)
+
+
+async def _plan(session, chain, user, regenerate: bool, images, products: str = "") -> PlanOut:
     try:
-        return await get_today_plan(session, chain, user, regenerate=regenerate, images=images)
+        return await get_today_plan(session, chain, user, regenerate=regenerate, images=images, products=products)
     except NotOnboarded as e:
         raise HTTPException(status.HTTP_409_CONFLICT, str(e))
     except NoVariantsLeft as e:
@@ -51,6 +55,20 @@ async def regenerate_plan(
     images=Depends(get_images),
 ):
     return await _plan(session, chain, user, regenerate=True, images=images)
+
+
+@router.post("/today/from-products", response_model=PlanOut)
+async def plan_from_products(
+    body: ProductsIn,
+    user: User = Depends(get_current_user),
+    session: AsyncSession = Depends(get_session),
+    chain: FoodRecognizerChain = Depends(get_chain),
+    images=Depends(get_images),
+):
+    """"O'zimdagi mahsulotlardan ratsion": AI faqat foydalanuvchi yozgan mahsulotlardan tuzadi."""
+    if not body.products.strip():
+        raise HTTPException(status.HTTP_422_UNPROCESSABLE_ENTITY, "Mahsulotlarni yozing")
+    return await _plan(session, chain, user, regenerate=True, images=images, products=body.products)
 
 
 @router.post("/today/meals/{index}/eat", response_model=EatOut)
