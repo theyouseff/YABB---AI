@@ -1,0 +1,28 @@
+# Maxfiy kalitlar
+.env
+.env.*
+!.env.example
+
+# Python
+__pycache__/
+*.pyc
+.venv/
+.pytest_cache/
+
+# Node
+node_modules/
+dist/
+
+# OS / IDE
+.DS_Store
+.idea/
+.vscode/
+
+# Sinov rasmlari (shaxsiy)
+backend/samples/
+
+# Lokal baza
+*.db
+
+# Yuklangan va yaratilgan rasmlar
+backend/media/

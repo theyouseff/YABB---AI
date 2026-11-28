@@ -1,0 +1,57 @@
+# Oracle Cloud (yoki istalgan VPS) uchun: PostgreSQL + backend + Caddy (avtomatik HTTPS)
+# Ishga tushirish: deploy/ papkasida `docker compose up -d --build`
+services:
+  db:
+    image: postgres:16-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: kaloriya
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?deploy/.env da POSTGRES_PASSWORD yo'q}
+      POSTGRES_DB: kaloriya
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U kaloriya -d kaloriya"]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+
+  app:
+    build: ../backend
+    restart: unless-stopped
+    env_file: .env
+    environment:
+      APP_ENV: prod
+      BOT_MODE: webhook
+      WEBHOOK_BASE_URL: https://${DOMAIN}
+      DATABASE_URL: postgresql://kaloriya:${POSTGRES_PASSWORD}@db:5432/kaloriya
+      MEDIA_DIR: /data/media
+    volumes:
+      - media:/data/media
+    depends_on:
+      db:
+        condition: service_healthy
+    logging:
+      driver: json-file
+      options: { max-size: "10m", max-file: "5" }
+
+  caddy:
+    image: caddy:2-alpine
+    restart: unless-stopped
+    ports:
+      - "80:80"
+      - "443:443"
+    environment:
+      DOMAIN: ${DOMAIN:?deploy/.env da DOMAIN yo'q}
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy_data:/data
+      - caddy_config:/config
+    depends_on:
+      - app
+
+volumes:
+  pgdata:
+  media:
+  caddy_data:
+  caddy_config:

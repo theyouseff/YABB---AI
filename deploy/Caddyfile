@@ -1,0 +1,10 @@
+# HTTPS sertifikati Let's Encrypt'dan avtomatik olinadi va yangilanadi
+{$DOMAIN} {
+	encode gzip zstd
+	request_body {
+		max_size 15MB
+	}
+	# Rasmlar uzoq keshlanadi (nomi o'zgarmaydi)
+	header /media/* Cache-Control "public, max-age=2592000"
+	reverse_proxy app:8000
+}

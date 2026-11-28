@@ -1,0 +1,114 @@
+from __future__ import annotations
+
+from functools import lru_cache
+from pathlib import Path
+from typing import List
+
+from pydantic_settings import BaseSettings, SettingsConfigDict
+
+# .env loyiha ildizida turadi (backend/ dan bir pog'ona yuqori)
+ROOT_DIR = Path(__file__).resolve().parents[2]
+
+
+class Settings(BaseSettings):
+    model_config = SettingsConfigDict(
+        env_file=ROOT_DIR / ".env",
+        env_file_encoding="utf-8",
+        extra="ignore",
+    )
+
+    bot_token: str = ""
+
+    gemini_api_key: str = ""
+    gemini_model: str = "gemini-3.6-flash,gemini-3.5-flash-lite,gemini-3.1-flash-lite"
+
+    groq_api_key: str = ""
+    groq_model: str = "qwen/qwen3.8-27b"
+
+    openrouter_api_key: str = ""
+    openrouter_model: str = "openrouter/free"
+
+    ai_provider_order: str = "gemini,groq,openrouter"
+    ai_timeout_seconds: float = 25.0
+
+    # --- Ilova ---
+    app_env: str = "dev"  # dev | prod
+    database_url: str = "sqlite+aiosqlite:///./kaloriya.db"
+    # Bir foydalanuvchi bir kunda nechta rasm tahlil qila oladi (bepul AI limitini himoya qilish)
+    daily_ai_limit: int = 50
+    max_upload_mb: int = 10
+    # initData necha soniyagacha amal qiladi
+    init_data_max_age: int = 24 * 3600
+    cors_origins: str = "http://localhost:5173"
+    # Faqat dev rejimida: Telegram'siz brauzerdan sinash uchun foydalanuvchi ID
+    dev_user_id: int = 0
+    default_timezone: str = "Asia/Tashkent"
+
+    # --- Telegram bot ---
+    # off | polling (lokal, noutbukda) | webhook (serverda)
+    bot_mode: str = "off"
+    # Mini App manzili (https). Bo'sh bo'lsa "Ilovani ochish" tugmasi chiqmaydi
+    webapp_url: str = ""
+    # Serverning ochiq https manzili, masalan https://kaloriya.example.uz
+    webhook_base_url: str = ""
+    webhook_secret: str = ""
+
+    # Build qilingan Mini App papkasi (bo'sh bo'lsa frontend/dist)
+    frontend_dist: str = ""
+
+    # Rasmlar (ovqat rasmlari, ratsion taomlari) saqlanadigan papka. Bo'sh bo'lsa backend/media
+    media_dir: str = ""
+    # Ratsion taomlari uchun haqiqiy fotolar: Openverse + Wikimedia (kalitsiz). Pexels kaliti bo'lsa —
+    # u ham qo'shiladi (professional fotolar). Eng mosini AI tanlaydi.
+    pexels_api_key: str = ""
+    dish_images: bool = True
+    # Fon vazifalari: ratsionni tunda oldindan tuzish, rasmlarni tayyorlash (testlarda o'chiriladi)
+    background_jobs: bool = True
+
+    @property
+    def media_path(self) -> Path:
+        return Path(self.media_dir) if self.media_dir else ROOT_DIR / "backend" / "media"
+
+    @property
+    def frontend_dist_path(self) -> Path:
+        return Path(self.frontend_dist) if self.frontend_dist else ROOT_DIR / "frontend" / "dist"
+
+    @property
+    def webhook_secret_token(self) -> str:
+        if self.webhook_secret:
+            return self.webhook_secret
+        # Berilmagan bo'lsa bot tokenidan barqaror maxfiy kalit yasaymiz
+        import hashlib
+
+        return hashlib.sha256(f"webhook:{self.bot_token}".encode()).hexdigest()[:48]
+
+    @property
+    def provider_order(self) -> List[str]:
+        return [p.strip().lower() for p in self.ai_provider_order.split(",") if p.strip()]
+
+    @property
+    def is_dev(self) -> bool:
+        return self.app_env.lower() == "dev"
+
+    @property
+    def cors_origin_list(self) -> List[str]:
+        return [o.strip() for o in self.cors_origins.split(",") if o.strip()]
+
+    @property
+    def async_database_url(self) -> str:
+        """Neon/Supabase bergan oddiy postgres URL'ni asyncpg formatiga o'tkazadi."""
+        url = self.database_url
+        for prefix in ("postgres://", "postgresql://"):
+            if url.startswith(prefix):
+                url = "postgresql+asyncpg://" + url[len(prefix):]
+        if url.startswith("postgresql+asyncpg://"):
+            # asyncpg sslmode/channel_binding parametrlarini tushunmaydi
+            url = url.replace("sslmode=require", "ssl=require")
+            url = url.replace("&channel_binding=require", "").replace("channel_binding=require&", "")
+            url = url.replace("?channel_binding=require", "")
+        return url
+
+
+@lru_cache
+def get_settings() -> Settings:
+    return Settings()

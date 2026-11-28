@@ -1,0 +1,324 @@
+import { useEffect, useMemo, useState, type ReactNode } from "react";
+import { api, ApiError } from "./api";
+import { n0 } from "./format";
+import { haptic, tg } from "./telegram";
+import type { Activity, Goal, Me, Pace, Plan, ProfileIn, Sex } from "./types";
+
+type Draft = {
+  first_name: string;
+  last_name: string;
+  sex: Sex | null;
+  age: string;
+  height_cm: string;
+  weight_kg: string;
+  goal: Goal | null;
+  target_weight_kg: string;
+  pace: Pace;
+  activity: Activity | null;
+};
+
+const STEPS = ["name", "about", "body", "goal", "target", "activity", "plan"] as const;
+type Step = (typeof STEPS)[number];
+
+const num = (s: string) => Number(s.replace(",", "."));
+const decimal = (v: string) => v.replace(/[^\d.,]/g, "").slice(0, 5);
+
+const GOALS: { id: Goal; icon: string; title: string; sub: string }[] = [
+  { id: "lose", icon: "📉", title: "Ozish", sub: "Vaznni kamaytirish" },
+  { id: "maintain", icon: "⚖️", title: "Vaznni saqlash", sub: "Hozirgi vaznda qolish" },
+  { id: "gain", icon: "📈", title: "Semirish", sub: "Vazn va mushak olish" },
+];
+
+const PACES: Record<"lose" | "gain", { id: Pace; title: string; kg: number }[]> = {
+  lose: [
+    { id: "slow", title: "Sekin", kg: 0.25 },
+    { id: "normal", title: "O'rtacha", kg: 0.5 },
+    { id: "fast", title: "Tez", kg: 0.75 },
+  ],
+  gain: [
+    { id: "slow", title: "Sekin", kg: 0.25 },
+    { id: "normal", title: "O'rtacha", kg: 0.35 },
+    { id: "fast", title: "Tez", kg: 0.5 },
+  ],
+};
+
+const ACTIVITIES: { id: Activity; icon: string; title: string; sub: string }[] = [
+  { id: "low", icon: "🪑", title: "Kam", sub: "Asosan o'tirib ishlayman, sport deyarli yo'q" },
+  { id: "medium", icon: "🚶", title: "O'rtacha", sub: "Kuniga 7–10 ming qadam yoki haftada 3–4 mashg'ulot" },
+  { id: "high", icon: "🏋️", title: "Ko'p", sub: "Jismoniy ish yoki deyarli har kuni sport" },
+];
+
+function draftFrom(me: Me): Draft {
+  return {
+    first_name: me.first_name || "",
+    last_name: me.last_name || "",
+    sex: me.sex,
+    age: me.age ? String(me.age) : "",
+    height_cm: me.height_cm ? String(me.height_cm) : "",
+    weight_kg: me.weight_kg ? String(me.weight_kg) : "",
+    goal: me.goal,
+    target_weight_kg: me.target_weight_kg ? String(me.target_weight_kg) : "",
+    pace: me.pace || "normal",
+    activity: me.activity,
+  };
+}
+
+function toProfile(d: Draft): ProfileIn {
+  return {
+    first_name: d.first_name.trim(),
+    last_name: d.last_name.trim(),
+    sex: d.sex!,
+    age: Math.round(num(d.age)),
+    height_cm: num(d.height_cm),
+    weight_kg: num(d.weight_kg),
+    goal: d.goal!,
+    target_weight_kg: d.goal === "maintain" ? null : num(d.target_weight_kg),
+    pace: d.pace,
+    activity: d.activity!,
+  };
+}
+
+/** Har bir qadam uchun xato matni (bo'sh bo'lsa — davom etish mumkin) */
+function validate(step: Step, d: Draft): string {
+  const w = num(d.weight_kg);
+  switch (step) {
+    case "name":
+      return d.first_name.trim() ? "" : "Ismingizni kiriting";
+    case "about":
+      if (!d.sex) return "Jinsingizni tanlang";
+      if (!d.age) return "Yoshingizni kiriting";
+      return num(d.age) >= 12 && num(d.age) <= 100 ? "" : "Yosh 12 dan 100 gacha bo'lishi kerak";
+    case "body":
+      if (!d.height_cm) return "Bo'yingizni kiriting";
+      if (!(num(d.height_cm) >= 100 && num(d.height_cm) <= 250)) return "Bo'y 100–250 sm oralig'ida bo'lishi kerak";
+      if (!d.weight_kg) return "Vazningizni kiriting";
+      return w >= 30 && w <= 300 ? "" : "Vazn 30–300 kg oralig'ida bo'lishi kerak";
+    case "goal":
+      return d.goal ? "" : "Maqsadni tanlang";
+    case "target": {
+      const t = num(d.target_weight_kg);
+      if (!(t >= 30 && t <= 300)) return "Maqsad vaznini kiriting (30–300 kg)";
+      if (d.goal === "lose" && t >= w) return `Ozish uchun ${n0(w)} kg dan kam bo'lishi kerak`;
+      if (d.goal === "gain" && t <= w) return `Semirish uchun ${n0(w)} kg dan ko'p bo'lishi kerak`;
+      return "";
+    }
+    case "activity":
+      return d.activity ? "" : "Faollik darajasini tanlang";
+    default:
+      return "";
+  }
+}
+
+export default function Onboarding({ me, editing, onDone, onCancel }: {
+  me: Me;
+  editing?: boolean;
+  onDone: (me: Me) => void;
+  onCancel?: () => void;
+}) {
+  const [d, setD] = useState<Draft>(() => draftFrom(me));
+  const [i, setI] = useState(0);
+  const [touched, setTouched] = useState(false);
+  const [plan, setPlan] = useState<Plan | null>(null);
+  const [busy, setBusy] = useState(false);
+  const [serverError, setServerError] = useState("");
+
+  const steps = useMemo(() => STEPS.filter((s) => s !== "target" || d.goal !== "maintain"), [d.goal]);
+  const step = steps[Math.min(i, steps.length - 1)];
+  const error = validate(step, d);
+  const set = <K extends keyof Draft>(k: K, v: Draft[K]) => setD((x) => ({ ...x, [k]: v }));
+
+  // Oxirgi qadamda rejani serverdan hisoblab olamiz (formula bitta joyda — backend'da)
+  useEffect(() => {
+    if (step !== "plan") return;
+    setPlan(null);
+    setServerError("");
+    api.previewPlan(toProfile(d)).then(setPlan).catch((e) => setServerError(e instanceof ApiError ? e.message : "Hisoblab bo'lmadi"));
+  }, [step]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  const back = () => {
+    haptic.tap();
+    setTouched(false);
+    if (i === 0) onCancel?.();
+    else setI(i - 1);
+  };
+
+  // Telegram tizim "Orqaga" tugmasi
+  useEffect(() => {
+    const bb = tg?.BackButton;
+    if (!bb) return;
+    if (i > 0 || onCancel) { bb.show(); bb.onClick(back); } else bb.hide();
+    return () => { bb.offClick(back); bb.hide(); };
+  });
+
+  async function next() {
+    setTouched(true);
+    if (error) { haptic.error(); return; }
+    haptic.tap();
+    setTouched(false);
+    if (step !== "plan") { setI(i + 1); return; }
+    setBusy(true);
+    try {
+      const res = await api.saveProfile(toProfile(d));
+      haptic.success();
+      onDone(res.me);
+    } catch (e) {
+      haptic.error();
+      setServerError(e instanceof ApiError ? e.message : "Saqlab bo'lmadi");
+      setBusy(false);
+    }
+  }
+
+  const weight = num(d.weight_kg);
+  const diff = num(d.target_weight_kg) - weight;
+
+  return (
+    <div className="onb">
+      <div className="onb-top">
+        {(i > 0 || onCancel) ? <button className="onb-back" onClick={back} aria-label="Orqaga">‹</button> : <span className="onb-back" />}
+        <div className="onb-progress"><i style={{ width: `${((i + 1) / steps.length) * 100}%` }} /></div>
+        <span className="hint onb-count">{i + 1}/{steps.length}</span>
+      </div>
+
+      <div className="onb-body" key={step}>
+        {step === "name" && (
+          <Q title={editing ? "Profilni tahrirlash" : "Keling, tanishaylik 👋"}
+             sub={editing ? "O'zgargan ma'lumotlarni yangilang" : "Akkauntingiz shu ma'lumotlar bilan ochiladi"}>
+            <Input label="Ism" value={d.first_name} onChange={(v) => set("first_name", v)} autoFocus />
+            <Input label="Familiya" value={d.last_name} onChange={(v) => set("last_name", v)} placeholder="ixtiyoriy" />
+          </Q>
+        )}
+
+        {step === "about" && (
+          <Q title="O'zingiz haqingizda" sub="Kaloriya me'yori jins va yoshga bog'liq">
+            <div className="options two">
+              <Option on={d.sex === "male"} onClick={() => set("sex", "male")} icon="👨" title="Erkak" />
+              <Option on={d.sex === "female"} onClick={() => set("sex", "female")} icon="👩" title="Ayol" />
+            </div>
+            <Input label="Yoshingiz" value={d.age} onChange={(v) => set("age", v.replace(/\D/g, "").slice(0, 3))} numeric suffix="yosh" />
+          </Q>
+        )}
+
+        {step === "body" && (
+          <Q title="Bo'y va vazn" sub="Hozirgi o'lchamlaringiz">
+            <Input label="Bo'yingiz" value={d.height_cm} onChange={(v) => set("height_cm", decimal(v))} numeric suffix="sm" placeholder="175" />
+            <Input label="Vazningiz" value={d.weight_kg} onChange={(v) => set("weight_kg", decimal(v))} numeric suffix="kg" placeholder="75" />
+          </Q>
+        )}
+
+        {step === "goal" && (
+          <Q title="Maqsadingiz qanday?" sub="Kunlik kaloriya shunga qarab hisoblanadi">
+            <div className="options">
+              {GOALS.map((g) => (
+                <Option key={g.id} on={d.goal === g.id} onClick={() => set("goal", g.id)} icon={g.icon} title={g.title} sub={g.sub} />
+              ))}
+            </div>
+          </Q>
+        )}
+
+        {step === "target" && d.goal && d.goal !== "maintain" && (
+          <Q title={d.goal === "lose" ? "Necha kilogrammgacha ozmoqchisiz?" : "Necha kilogrammgacha semirmoqchisiz?"}
+             sub={`Hozir: ${d.weight_kg} kg`}>
+            <Input label="Maqsad vazni" value={d.target_weight_kg} onChange={(v) => set("target_weight_kg", decimal(v))} numeric suffix="kg" autoFocus
+              placeholder={String(Math.round(weight + (d.goal === "lose" ? -5 : 5)))} />
+            {Number.isFinite(diff) && d.target_weight_kg && !validate("target", d) && (
+              <div className="onb-diff">{diff > 0 ? "+" : "−"}{n0(Math.abs(diff))} kg</div>
+            )}
+            <div className="onb-label">Qanday tezlikda?</div>
+            <div className="options three">
+              {PACES[d.goal].map((p) => (
+                <Option key={p.id} on={d.pace === p.id} onClick={() => set("pace", p.id)} title={p.title} sub={`${p.kg} kg/hafta`} compact />
+              ))}
+            </div>
+            {d.goal === "lose" && d.pace === "fast" && <p className="hint">Tez ozish qiyinroq — o'rtacha tezlik ko'pchilik uchun eng yaxshisi.</p>}
+          </Q>
+        )}
+
+        {step === "activity" && (
+          <Q title="Kuniga qancha harakat qilasiz?" sub="Sport va kundalik yurish">
+            <div className="options">
+              {ACTIVITIES.map((a) => (
+                <Option key={a.id} on={d.activity === a.id} onClick={() => set("activity", a.id)} icon={a.icon} title={a.title} sub={a.sub} />
+              ))}
+            </div>
+          </Q>
+        )}
+
+        {step === "plan" && (
+          <Q title={`${d.first_name.trim()}, rejangiz tayyor 🎯`} sub="Kunlik me'yoringiz">
+            {!plan && !serverError && <div className="skeleton" style={{ height: 220 }} />}
+            {plan && (
+              <>
+                <div className="plan-hero">
+                  <b>{n0(plan.daily_kcal)}</b>
+                  <span>kkal / kun</span>
+                </div>
+                <div className="stats3">
+                  <div className="stat"><small>Oqsil</small><b style={{ color: "var(--protein)" }}>{plan.protein_g} g</b></div>
+                  <div className="stat"><small>Yog'</small><b style={{ color: "var(--fat)" }}>{plan.fat_g} g</b></div>
+                  <div className="stat"><small>Uglevod</small><b style={{ color: "var(--carbs)" }}>{plan.carbs_g} g</b></div>
+                </div>
+                <div className="card plan-notes">
+                  {d.goal !== "maintain" && plan.weeks_to_target != null && (
+                    <p>📅 {d.target_weight_kg} kg ga taxminan <b>{plan.weeks_to_target} haftada</b> ({Math.max(1, Math.round(plan.weeks_to_target / 4.3))} oy) yetasiz — haftasiga ~{plan.kg_per_week} kg</p>
+                  )}
+                  {d.goal === "maintain" && <p>⚖️ Shu me'yorda vazningiz o'zgarmay turadi</p>}
+                  <p>🔥 Organizm sarfi: kuniga ~{n0(plan.tdee)} kkal</p>
+                  {plan.limited_by_minimum && <p>⚠️ Xavfsizlik uchun me'yor minimal chegarada qoldirildi, shuning uchun tezlik biroz sekinroq.</p>}
+                </div>
+                <p className="hint" style={{ textAlign: "center" }}>Keyin Sozlamalardan istalgan vaqt o'zgartirish mumkin</p>
+              </>
+            )}
+          </Q>
+        )}
+      </div>
+
+      <div className="onb-footer">
+        {(touched && error) || serverError ? <div className="onb-error">{serverError || error}</div> : null}
+        <button className="btn" disabled={busy || (step === "plan" && !plan)} onClick={next}>
+          {step === "plan" ? (busy ? "Saqlanmoqda…" : editing ? "Saqlash" : "Boshlash 🚀") : "Davom etish"}
+        </button>
+      </div>
+    </div>
+  );
+}
+
+/* ---------- Kichik qismlar ---------- */
+function Q({ title, sub, children }: { title: string; sub?: string; children: ReactNode }) {
+  return (
+    <>
+      <h1 className="onb-title">{title}</h1>
+      {sub && <p className="hint onb-sub">{sub}</p>}
+      {children}
+    </>
+  );
+}
+
+function Input({ label, value, onChange, numeric, suffix, placeholder, autoFocus }: {
+  label: string; value: string; onChange: (v: string) => void;
+  numeric?: boolean; suffix?: string; placeholder?: string; autoFocus?: boolean;
+}) {
+  return (
+    <label className="onb-input">
+      <span>{label}</span>
+      <div>
+        <input value={value} onChange={(e) => onChange(e.target.value)} placeholder={placeholder}
+          inputMode={numeric ? "decimal" : "text"} autoFocus={autoFocus} maxLength={numeric ? 5 : 64} />
+        {suffix && <em>{suffix}</em>}
+      </div>
+    </label>
+  );
+}
+
+function Option({ on, onClick, icon, title, sub, compact }: {
+  on: boolean; onClick: () => void; icon?: string; title: string; sub?: string; compact?: boolean;
+}) {
+  return (
+    <button className={`option ${on ? "on" : ""} ${compact ? "compact" : ""}`} onClick={() => { haptic.tap(); onClick(); }}>
+      {icon && <span className="option-icon">{icon}</span>}
+      <span className="option-text">
+        <b>{title}</b>
+        {sub && <small>{sub}</small>}
+      </span>
+    </button>
+  );
+}

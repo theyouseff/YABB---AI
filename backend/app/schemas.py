@@ -1,0 +1,208 @@
+"""API so'rov/javob sxemalari."""
+from __future__ import annotations
+
+from datetime import date, datetime
+from typing import List, Literal, Optional
+from zoneinfo import available_timezones
+
+from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
+
+
+class MeOut(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
+    id: int
+    first_name: str
+    last_name: Optional[str] = None
+    username: Optional[str]
+    language: str
+    timezone: str
+    daily_kcal_goal: int
+    protein_goal: Optional[int]
+    fat_goal: Optional[int]
+    carbs_goal: Optional[int]
+    # Profil
+    onboarded: bool = False
+    sex: Optional[str] = None
+    age: Optional[int] = None
+    height_cm: Optional[float] = None
+    weight_kg: Optional[float] = None
+    goal: Optional[str] = None
+    target_weight_kg: Optional[float] = None
+    pace: Optional[str] = None
+    activity: Optional[str] = None
+
+
+class ProfileIn(BaseModel):
+    """Ilovaga birinchi kirishdagi anketa (keyin Sozlamalardan o'zgartirish ham mumkin)."""
+
+    first_name: str = Field(min_length=1, max_length=128)
+    last_name: str = Field(default="", max_length=128)
+    sex: Literal["male", "female"]
+    age: int = Field(ge=12, le=100)
+    height_cm: float = Field(ge=100, le=250)
+    weight_kg: float = Field(ge=30, le=300)
+    goal: Literal["lose", "maintain", "gain"]
+    target_weight_kg: Optional[float] = Field(default=None, ge=30, le=300)
+    pace: Literal["slow", "normal", "fast"] = "normal"
+    activity: Literal["low", "medium", "high"]
+
+    @field_validator("first_name", "last_name")
+    @classmethod
+    def _strip(cls, v: str) -> str:
+        return v.strip()
+
+    @model_validator(mode="after")
+    def _check_target(self):
+        if not self.first_name:
+            raise ValueError("Ismni kiriting")
+        if self.goal == "maintain":
+            self.target_weight_kg = None
+            return self
+        if self.target_weight_kg is None:
+            raise ValueError("Maqsad vaznini kiriting")
+        if self.goal == "lose" and self.target_weight_kg >= self.weight_kg:
+            raise ValueError("Ozish uchun maqsad vazni hozirgi vazndan kam bo'lishi kerak")
+        if self.goal == "gain" and self.target_weight_kg <= self.weight_kg:
+            raise ValueError("Semirish uchun maqsad vazni hozirgi vazndan ko'p bo'lishi kerak")
+        return self
+
+
+class PlanOut(BaseModel):
+    bmr: int
+    tdee: int
+    daily_kcal: int
+    protein_g: int
+    fat_g: int
+    carbs_g: int
+    kg_per_week: float
+    weeks_to_target: Optional[int]
+    limited_by_minimum: bool
+
+
+class ProfileSaved(BaseModel):
+    me: MeOut
+    plan: PlanOut
+
+
+class MeUpdate(BaseModel):
+    daily_kcal_goal: Optional[int] = Field(default=None, ge=500, le=10000)
+    protein_goal: Optional[int] = Field(default=None, ge=0, le=1000)
+    fat_goal: Optional[int] = Field(default=None, ge=0, le=1000)
+    carbs_goal: Optional[int] = Field(default=None, ge=0, le=2000)
+    timezone: Optional[str] = None
+    language: Optional[Literal["uz", "ru", "en"]] = None
+
+    @field_validator("timezone")
+    @classmethod
+    def _tz(cls, v):
+        if v is not None and v not in available_timezones():
+            raise ValueError("Noma'lum vaqt zonasi")
+        return v
+
+
+class NutritionOut(BaseModel):
+    grams: float
+    kcal: float
+    protein: float
+    fat: float
+    carbs: float
+
+
+class RecognizedItem(BaseModel):
+    name: str
+    name_en: Optional[str]
+    confidence: float
+    kcal_100g: float
+    protein_100g: float
+    fat_100g: float
+    carbs_100g: float
+    suggested_grams: float
+    suggested: NutritionOut
+
+
+
+
+class MealCreate(BaseModel):
+    name: str = Field(min_length=1, max_length=200)
+    grams: float = Field(gt=0, le=5000)
+    kcal_100g: float = Field(ge=0, le=1000)
+    protein_100g: float = Field(default=0, ge=0, le=100)
+    fat_100g: float = Field(default=0, ge=0, le=100)
+    carbs_100g: float = Field(default=0, ge=0, le=100)
+    source: Literal["ai", "manual"] = "ai"
+    ai_provider: Optional[str] = Field(default=None, max_length=32)
+    eaten_at: Optional[datetime] = None
+
+
+class MealUpdate(BaseModel):
+    name: Optional[str] = Field(default=None, min_length=1, max_length=200)
+    grams: Optional[float] = Field(default=None, gt=0, le=5000)
+    eaten_at: Optional[datetime] = None
+
+
+class MealOut(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
+    id: int
+    name: str
+    grams: float
+    kcal_100g: float
+    protein_100g: float
+    fat_100g: float
+    carbs_100g: float
+    kcal: float
+    protein: float
+    fat: float
+    carbs: float
+    source: str
+    ai_provider: Optional[str]
+    eaten_at: datetime
+    photo_url: Optional[str] = None
+
+    @model_validator(mode="before")
+    @classmethod
+    def _photo_url(cls, data):
+        # ORM obyektidan: Meal.photo → /media/... manzil
+        photo = getattr(data, "photo", None)
+        if photo and not isinstance(data, dict):
+            return {**{k: getattr(data, k) for k in cls.model_fields if hasattr(data, k)}, "photo_url": f"/media/{photo}"}
+        return data
+
+
+class Totals(BaseModel):
+    kcal: float = 0
+    protein: float = 0
+    fat: float = 0
+    carbs: float = 0
+
+
+class DayOut(BaseModel):
+    date: date
+    totals: Totals
+    goal_kcal: int
+    meals: List[MealOut]
+
+
+class WeekDay(BaseModel):
+    date: date
+    totals: Totals
+    meals_count: int
+
+
+class WeekOut(BaseModel):
+    goal_kcal: int
+    days: List[WeekDay]
+    average_kcal: float
+
+
+class RecognizeOut(BaseModel):
+    is_food: bool
+    items: List[RecognizedItem]
+    # auto_save=true bo'lsa bugungi ro'yxatga yozilgan ovqatlar (tahrirlash/o'chirish uchun id bilan)
+    saved_meals: List[MealOut]
+    today_totals: Totals
+    goal_kcal: int
+    provider: str
+    model: str
+    remaining_today: int
