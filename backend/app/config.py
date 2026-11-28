@@ -92,6 +92,18 @@ class Settings(BaseSettings):
     background_jobs: bool = True
     # Ratsionlar necha daqiqada bir tekshiriladi (Neon bepul bazasi bo'sh vaqtda "uxlashi" uchun 60 yetarli)
     plan_check_minutes: int = 15
+    # Kun yakuni hisoboti vaqti (foydalanuvchi vaqt zonasida, HH:MM)
+    summary_time: str = "21:30"
+
+    @property
+    def summary_at(self):
+        from datetime import time
+
+        try:
+            h, m = (int(x) for x in self.summary_time.split(":"))
+            return time(h, m)
+        except ValueError:
+            return time(21, 30)
 
     @property
     def media_in_db(self) -> bool:

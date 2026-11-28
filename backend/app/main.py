@@ -101,9 +101,18 @@ def create_app(settings: Optional[Settings] = None, chain: Optional[FoodRecogniz
             except Exception:
                 # Bot sozlanmasa ham API va Mini App ishlayversin — xato logda ko'rinadi
                 log.exception("Telegram botni ishga tushirib bo'lmadi")
+        app.state.summary = None
+        if settings.background_jobs and getattr(app.state, "bot", None) is not None:
+            from .summary import SummaryScheduler
+
+            app.state.summary = SummaryScheduler(app.state.sessionmaker, app.state.bot, settings.summary_at,
+                                                 settings.webapp_url)
+            app.state.summary.start()
         try:
             yield
         finally:
+            if getattr(app.state, "summary", None) is not None:
+                await app.state.summary.stop()
             await _stop_bot(app)
             await app.state.scheduler.stop()
             await app.state.images.stop()

@@ -20,6 +20,7 @@ WELCOME = (
     "Buyruqlar:\n"
     "/bugun — bugun nima yeganingiz va jami kaloriya\n"
     "/ratsion — bugun nima yeyish kerak (har kuni yangi)\n"
+    "/hisobot — kun yakuni: oqsil, yog', uglevod va maslahat\n"
     "💬 Istalgan savolni shunchaki yozing — AI trener javob beradi\n"
     "/maqsad 2200 — kunlik kaloriya maqsadini o'zgartirish\n"
     "/yordam — yordam\n\n"
@@ -37,6 +38,7 @@ HELP = (
     "• Keraksiz yozuvni 🗑 bilan o'chiring\n"
     "• /bugun — bugungi ro'yxat\n"
     "• /ratsion — bugungi ovqatlanish rejasi\n"
+    "• /hisobot — kun yakuni (har kuni 21:30 da o'zim ham yuboraman)\n"
     "• /maqsad 2200 — kunlik maqsad"
 )
 
@@ -167,3 +169,17 @@ def plan_keyboard(plan, webapp_url: str = "") -> InlineKeyboardMarkup:
     if webapp_url:
         rows.append([InlineKeyboardButton(text="📱 Ilovani ochish", web_app=WebAppInfo(url=webapp_url))])
     return InlineKeyboardMarkup(inline_keyboard=rows)
+
+
+# ---------- Kun yakuni ----------
+SUMMARY_OFF = "🔕 Kunlik hisobot o'chirildi. Qayta yoqish: /hisobot"
+SUMMARY_ON = "🔔 Kunlik hisobot yoqildi — har kuni kechqurun yuboraman."
+
+
+def summary_keyboard(webapp_url: str = "", enabled: bool = True) -> InlineKeyboardMarkup:
+    row: List[InlineKeyboardButton] = []
+    if webapp_url:
+        row.append(InlineKeyboardButton(text="📊 Batafsil", web_app=WebAppInfo(url=webapp_url)))
+    row.append(InlineKeyboardButton(text="🔕 O'chirish", callback_data="sum_off") if enabled
+               else InlineKeyboardButton(text="🔔 Har kuni yuborish", callback_data="sum_on"))
+    return InlineKeyboardMarkup(inline_keyboard=[row])

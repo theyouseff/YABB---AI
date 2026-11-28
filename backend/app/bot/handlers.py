@@ -316,6 +316,33 @@ async def fallback(message: Message):
     await message.answer(texts.HINT)
 
 
+# ---------- Kun yakuni hisoboti ----------
+
+async def cmd_summary(message: Message, state: FSMContext, sessionmaker: async_sessionmaker, settings: Settings):
+    from ..summary import build_summary
+
+    await state.clear()
+    async with sessionmaker() as session:
+        user = await _user(session, message.from_user, settings)
+        text, _, _ = await build_summary(session, user)
+        await message.answer(text, reply_markup=texts.summary_keyboard(settings.webapp_url, user.summary_enabled))
+
+
+async def cb_summary_toggle(callback: CallbackQuery, sessionmaker: async_sessionmaker, settings: Settings):
+    enable = callback.data == "sum_on"
+    async with sessionmaker() as session:
+        user = await _user(session, callback.from_user, settings)
+        user.summary_enabled = enable
+        await session.commit()
+    await callback.answer(texts.SUMMARY_ON if enable else texts.SUMMARY_OFF, show_alert=False)
+    try:
+        await callback.message.edit_reply_markup(reply_markup=texts.summary_keyboard(settings.webapp_url, enable))
+    except Exception:
+        pass
+    if not enable:
+        await callback.message.answer(texts.SUMMARY_OFF)
+
+
 def build_router() -> Router:
     """Har bir Dispatcher uchun yangi router (aiogram router'ni faqat bitta joyga ulash mumkin)."""
     router = Router(name="kaloriya")
@@ -325,6 +352,7 @@ def build_router() -> Router:
     router.message.register(cmd_goal, Command("maqsad", "goal"))
     router.message.register(cmd_plan, Command("ratsion", "plan", "menu"))
     router.message.register(cmd_trainer, Command("trener", "trainer", "coach"))
+    router.message.register(cmd_summary, Command("hisobot", "summary", "yakun"))
     router.message.register(on_photo, F.photo)
     router.message.register(on_image_document, F.document.mime_type.startswith("image/"))
     router.callback_query.register(cb_edit, F.data.startswith("edit:"))
@@ -332,6 +360,7 @@ def build_router() -> Router:
     router.callback_query.register(cb_delete, F.data.startswith("del:"))
     router.callback_query.register(cb_plan_regen, F.data == "plan_regen")
     router.callback_query.register(cb_plan_eat, F.data.startswith("plan_eat:"))
+    router.callback_query.register(cb_summary_toggle, F.data.in_({"sum_on", "sum_off"}))
     router.message.register(on_trainer_text, F.text & ~F.text.startswith("/"))
     router.message.register(fallback)
     return router

@@ -35,6 +35,10 @@ class User(Base):
     activity: Mapped[Optional[str]] = mapped_column(String(8), nullable=True)  # low | medium | high
     onboarded_at: Mapped[Optional[datetime]] = mapped_column(UTCDateTime, nullable=True)
 
+    # --- Kun yakuni hisoboti (botga kechqurun) ---
+    summary_enabled: Mapped[bool] = mapped_column(Boolean, default=True, server_default="1")
+    last_summary_on: Mapped[Optional[date]] = mapped_column(Date, nullable=True)
+
 
 class Meal(Base):
     __tablename__ = "meals"

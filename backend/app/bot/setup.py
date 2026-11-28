@@ -18,6 +18,7 @@ log = logging.getLogger(__name__)
 COMMANDS = [
     BotCommand(command="bugun", description="Bugun nima yedim va jami kaloriya"),
     BotCommand(command="ratsion", description="Bugungi ovqatlanish rejasi"),
+    BotCommand(command="hisobot", description="Kun yakuni: oqsil, yog', uglevod"),
     BotCommand(command="trener", description="AI trenerdan maslahat so'rash"),
     BotCommand(command="maqsad", description="Kunlik kaloriya maqsadi"),
     BotCommand(command="yordam", description="Yordam"),
