@@ -806,47 +806,102 @@ svg { display: block; flex-shrink: 0; }
 .camera-wait b { color: #fff; font-size: 17px; }
 .camera-flash { position: absolute; inset: 0; background: #fff; opacity: .8; animation: cam-flash .18s ease-out forwards; pointer-events: none; }
 @keyframes cam-flash { to { opacity: 0; } }
+.camera-video.mirror { transform: scaleX(-1); }
 .camera-top {
-  position: absolute; top: 0; left: 0; right: 0; z-index: 2; display: flex; align-items: center; justify-content: space-between;
-  padding: calc(12px + var(--safe-top, 0px)) 16px 28px; background: linear-gradient(rgba(0, 0, 0, .55), transparent);
+  position: absolute; top: 0; left: 0; right: 0; z-index: 2; display: flex; flex-direction: column; align-items: center; gap: 14px;
+  padding: calc(12px + var(--safe-top, 0px)) 16px 30px; background: linear-gradient(rgba(0, 0, 0, .6), transparent);
 }
-.camera-title { font-size: 16px; font-weight: 700; text-shadow: 0 1px 6px rgba(0, 0, 0, .6); }
+.camera-bar { width: 100%; display: grid; grid-template-columns: 90px 1fr 90px; align-items: center; gap: 4px; }
+.camera-actions { display: flex; gap: 6px; justify-content: flex-end; }
+.camera-title { text-align: center; font-size: clamp(15px, 4.2vw, 19px); font-weight: 800; letter-spacing: -.01em; text-shadow: 0 1px 8px rgba(0, 0, 0, .6); white-space: nowrap; }
 .camera-round {
-  width: 44px; height: 44px; border-radius: 50%; display: flex; align-items: center; justify-content: center;
+  width: 42px; height: 42px; border-radius: 50%; display: flex; align-items: center; justify-content: center; color: #fff;
   background: rgba(20, 20, 22, .55); border: 1px solid rgba(255, 255, 255, .16); -webkit-backdrop-filter: blur(12px); backdrop-filter: blur(12px);
+  transition: background var(--d1) var(--ease), color var(--d1) var(--ease);
 }
 .camera-round svg { width: 22px; height: 22px; }
-.camera-round.ghost { visibility: hidden; }
-/* Ovqatni joylashtirish uchun ramka burchaklari */
-.camera-frame { position: absolute; z-index: 1; left: 10%; right: 10%; top: 22%; aspect-ratio: 1; max-height: 52vh; margin: 0 auto; max-width: 420px; pointer-events: none; }
-.camera-frame i { position: absolute; width: 34px; height: 34px; border-color: rgba(255, 160, 80, .95); border-style: solid; filter: drop-shadow(0 0 6px rgba(255, 122, 26, .6)); }
-.camera-frame i:nth-child(1) { top: 0; left: 0; border-width: 3px 0 0 3px; border-top-left-radius: 14px; }
-.camera-frame i:nth-child(2) { top: 0; right: 0; border-width: 3px 3px 0 0; border-top-right-radius: 14px; }
-.camera-frame i:nth-child(3) { bottom: 0; left: 0; border-width: 0 0 3px 3px; border-bottom-left-radius: 14px; }
-.camera-frame i:nth-child(4) { bottom: 0; right: 0; border-width: 0 3px 3px 0; border-bottom-right-radius: 14px; }
-.camera-hint {
-  position: absolute; z-index: 1; left: 0; right: 0; bottom: calc(150px + var(--safe-bottom)); margin: 0; text-align: center;
-  font-size: 14px; color: rgba(255, 255, 255, .85); text-shadow: 0 1px 6px rgba(0, 0, 0, .7);
+.camera-round.on { background: var(--accent-grad); color: var(--accent-text); border-color: transparent; }
+.camera-round:disabled { opacity: .45; }
+/* Rejim: Rasm orqali | Shtrix kod */
+.camera-modes {
+  display: grid; grid-template-columns: 1fr 1fr; gap: 4px; padding: 4px; width: min(100%, 340px); border-radius: 999px;
+  background: rgba(20, 20, 22, .6); border: 1px solid rgba(255, 255, 255, .12); -webkit-backdrop-filter: blur(14px); backdrop-filter: blur(14px);
 }
+.camera-modes button {
+  display: flex; align-items: center; justify-content: center; gap: 8px; height: 42px; border-radius: 999px;
+  font-size: 15px; font-weight: 700; color: #fff; background: transparent; transition: background var(--d1) var(--ease), color var(--d1) var(--ease);
+}
+.camera-modes button svg { width: 20px; height: 20px; color: var(--accent); }
+.camera-modes button.on { background: var(--accent-grad); color: #fff; box-shadow: 0 0 18px rgba(255, 122, 26, .45); }
+.camera-modes button.on svg { color: currentColor; }
+/* Ovqatni / kodni joylashtirish uchun ramka burchaklari */
+.camera-frame {
+  position: absolute; z-index: 1; left: 12%; right: 12%; top: 24%; aspect-ratio: 1; max-height: 46vh; margin: 0 auto; max-width: 400px;
+  pointer-events: none; transition: aspect-ratio .25s var(--ease), top .25s var(--ease);
+}
+.camera-frame.barcode { aspect-ratio: 1.7; top: 32%; left: 8%; right: 8%; }
+.camera-frame i { position: absolute; width: 38px; height: 38px; border-color: rgba(255, 150, 60, .98); border-style: solid; filter: drop-shadow(0 0 7px rgba(255, 122, 26, .7)); }
+.camera-frame i:nth-child(1) { top: 0; left: 0; border-width: 3.5px 0 0 3.5px; border-top-left-radius: 18px; }
+.camera-frame i:nth-child(2) { top: 0; right: 0; border-width: 3.5px 3.5px 0 0; border-top-right-radius: 18px; }
+.camera-frame i:nth-child(3) { bottom: 0; left: 0; border-width: 0 0 3.5px 3.5px; border-bottom-left-radius: 18px; }
+.camera-frame i:nth-child(4) { bottom: 0; right: 0; border-width: 0 3.5px 3.5px 0; border-bottom-right-radius: 18px; }
+.camera-scanline {
+  position: absolute; left: 6%; right: 6%; top: 10%; height: 2px; border-radius: 2px;
+  background: linear-gradient(90deg, transparent, #ff8a2a 20%, #ffb36b 50%, #ff8a2a 80%, transparent);
+  box-shadow: 0 0 12px rgba(255, 122, 26, .9); animation: cam-scan 1.6s ease-in-out infinite alternate;
+}
+@keyframes cam-scan { to { top: 90%; } }
+.camera-hint {
+  position: absolute; z-index: 1; left: 50%; transform: translateX(-50%); bottom: calc(196px + var(--safe-bottom)); margin: 0;
+  display: flex; align-items: center; gap: 10px; max-width: calc(100% - 32px); padding: 10px 18px; border-radius: 999px;
+  font-size: 14px; font-weight: 500; color: #fff; white-space: nowrap;
+  background: rgba(20, 20, 22, .62); border: 1px solid rgba(255, 255, 255, .12); -webkit-backdrop-filter: blur(14px); backdrop-filter: blur(14px);
+}
+.camera-hint span { overflow: hidden; text-overflow: ellipsis; }
+.camera-hint svg { width: 20px; height: 20px; flex: none; }
 .camera-bottom {
   position: absolute; left: 0; right: 0; bottom: 0; z-index: 2; display: grid; grid-template-columns: 1fr auto 1fr; align-items: center;
-  padding: 26px 24px calc(26px + var(--safe-bottom)); background: linear-gradient(transparent, rgba(0, 0, 0, .7) 40%);
+  padding: 64px 24px calc(26px + var(--safe-bottom)); background: linear-gradient(transparent, rgba(0, 0, 0, .75) 45%);
 }
-.camera-side { justify-self: center; display: flex; flex-direction: column; align-items: center; gap: 6px; font-size: 12.5px; font-weight: 600; color: #fff; }
+/* "Shtrix kod" pufakchasi tugma ustida */
+.camera-bubble {
+  position: absolute; left: 50%; top: 8px; transform: translateX(-50%); display: flex; align-items: center; gap: 8px;
+  padding: 8px 16px; border-radius: 999px; font-size: 15px; font-weight: 700; color: #fff;
+  background: rgba(30, 20, 12, .78); border: 1.5px solid rgba(255, 140, 50, .9); box-shadow: 0 0 14px rgba(255, 122, 26, .35);
+}
+.camera-bubble svg { width: 20px; height: 20px; color: var(--accent); }
+.camera-bubble::after {
+  content: ""; position: absolute; left: 50%; bottom: -7px; width: 12px; height: 12px; transform: translateX(-50%) rotate(45deg);
+  background: rgba(30, 20, 12, .95); border-right: 1.5px solid rgba(255, 140, 50, .9); border-bottom: 1.5px solid rgba(255, 140, 50, .9);
+}
+.camera-side { justify-self: center; display: flex; flex-direction: column; align-items: center; gap: 8px; font-size: 15px; font-weight: 700; color: #fff; }
 .camera-side:disabled { opacity: .35; }
 .camera-side-icon {
-  width: 54px; height: 54px; border-radius: 16px; display: flex; align-items: center; justify-content: center;
+  width: 60px; height: 60px; border-radius: 18px; display: flex; align-items: center; justify-content: center;
   background: rgba(30, 30, 34, .7); border: 1px solid rgba(255, 255, 255, .18); -webkit-backdrop-filter: blur(12px); backdrop-filter: blur(12px);
 }
-.camera-side-icon svg { width: 26px; height: 26px; }
+.camera-side-icon svg { width: 28px; height: 28px; }
 .camera-shutter {
-  width: 82px; height: 82px; border-radius: 50%; padding: 6px; background: transparent;
-  border: 4px solid #fff; box-shadow: 0 0 0 1px rgba(0, 0, 0, .25), 0 0 28px rgba(255, 122, 26, .35);
+  width: 88px; height: 88px; border-radius: 50%; padding: 6px; background: transparent;
+  border: 4px solid #fff; box-shadow: 0 0 0 1px rgba(0, 0, 0, .25), 0 0 30px rgba(255, 122, 26, .45);
 }
-.camera-shutter span { display: block; width: 100%; height: 100%; border-radius: 50%; background: var(--accent-grad); box-shadow: 0 0 18px rgba(255, 122, 26, .7); transition: transform var(--d1) var(--ease); }
+.camera-shutter span { display: flex; align-items: center; justify-content: center; width: 100%; height: 100%; border-radius: 50%; background: var(--accent-grad); box-shadow: 0 0 18px rgba(255, 122, 26, .7); transition: transform var(--d1) var(--ease); }
+.camera-shutter.code span { font-size: 19px; font-weight: 800; color: #fff; letter-spacing: .02em; }
 .camera-shutter:active span { transform: scale(.88); }
 .camera-shutter:disabled { opacity: .5; }
-@media (prefers-reduced-motion: reduce) { .camera, .camera-flash { animation: none; } }
+/* Kodni qo'lda kiritish */
+.camera-manual {
+  position: absolute; z-index: 3; left: 16px; right: 16px; top: 30%; display: flex; flex-direction: column; gap: 12px; padding: 18px;
+  border-radius: 22px; background: rgba(22, 22, 26, .92); border: 1px solid rgba(255, 255, 255, .14); -webkit-backdrop-filter: blur(16px); backdrop-filter: blur(16px);
+}
+.camera-manual input {
+  height: 54px; padding: 0 14px; border-radius: 14px; font: inherit; font-size: 22px; font-weight: 700; letter-spacing: .08em; text-align: center;
+  color: #fff; background: rgba(255, 255, 255, .06); border: 1px solid rgba(255, 255, 255, .16); outline: none; font-variant-numeric: tabular-nums;
+}
+.camera-manual input:focus { border-color: var(--accent); }
+.camera-manual-actions { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+.camera-manual-actions .btn { margin: 0; }
+@media (prefers-reduced-motion: reduce) { .camera, .camera-flash, .camera-scanline { animation: none; } }
 
 .analyzing-text { margin: 4px 0 6px; padding: 14px 16px; border-radius: 16px; background: var(--card-2); border: 1px solid var(--border);
   font-size: 16px; line-height: 1.45; font-weight: 600; text-align: left; }
@@ -913,3 +968,12 @@ svg { display: block; flex-shrink: 0; }
 .adaptive-step b { text-align: right; font-variant-numeric: tabular-nums; }
 .adaptive-bar { height: 6px; border-radius: 999px; background: var(--card-2); overflow: hidden; }
 .adaptive-bar i { display: block; height: 100%; border-radius: inherit; background: var(--accent-grad); }
+
+/* Shtrix kod: tahlil oynasida kod va mahsulot rasmi */
+.analyzing-code { display: flex; align-items: center; justify-content: center; gap: 12px; margin: 4px 0 6px; padding: 18px 16px; border-radius: 16px;
+  background: var(--card-2); border: 1px solid var(--border); font-size: 20px; font-weight: 800; letter-spacing: .08em; font-variant-numeric: tabular-nums; }
+.analyzing-code svg { width: 30px; height: 30px; color: var(--accent); }
+.analyzing-code.dim { opacity: .6; }
+.analyzing-actions .btn svg { width: 20px; height: 20px; }
+.analyzing-actions .btn + .btn { margin-top: 10px; }
+.confirm-photo.contain { object-fit: contain; background: #fff; padding: 8px; }

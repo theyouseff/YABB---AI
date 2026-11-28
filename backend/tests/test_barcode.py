@@ -1,0 +1,116 @@
+"""Shtrix kod: Open Food Facts, o'z bazamiz va yorliqni AI bilan o'qish."""
+from __future__ import annotations
+
+import json
+
+import pytest
+
+import app.barcode as barcode
+from app.ai.base import FoodProvider
+from app.barcode import parse_label, parse_off
+from tests.test_api import auth, jpeg_bytes, make_client  # noqa: F401
+
+COLA = {"status": 1, "product": {
+    "product_name": "Coca-Cola", "brands": "Coca-Cola, The Coca-Cola Company", "product_quantity": "330",
+    "image_front_small_url": "https://images.openfoodfacts.org/x.jpg",
+    "nutriments": {"energy-kcal_100g": 42, "proteins_100g": 0, "fat_100g": 0, "carbohydrates_100g": 10.6},
+}}
+
+
+def test_parse_off():
+    p = parse_off(COLA)
+    assert p["name"] == "Coca-Cola" and p["brand"] == "Coca-Cola"
+    assert p["kcal_100g"] == 42 and p["carbs_100g"] == 10.6 and p["package_g"] == 330
+    # Faqat kJ berilgan
+    only_kj = {"status": 1, "product": {"product_name_ru": "Кефир", "nutriments": {"energy_100g": 222}}}
+    assert parse_off(only_kj)["kcal_100g"] == 53.1 and parse_off(only_kj)["name"] == "Кефир"
+    # Kaloriyasiz mahsulot va topilmagan
+    assert parse_off({"status": 1, "product": {"product_name": "X", "nutriments": {}}}) is None
+    assert parse_off({"status": 0}) is None
+
+
+def test_parse_label_fills_kcal_from_macros():
+    r = parse_label(json.dumps({"name": "Tvorog", "protein_100g": 17, "fat_100g": 5, "carbs_100g": 3}))
+    assert r.kcal_100g == 125
+    r = parse_label('```json\n{"is_food": false}\n```')
+    assert r.is_food is False
+
+
+class LabelAI(FoodProvider):
+    name = "label"
+
+    def __init__(self, reply):
+        super().__init__("k", "m", client=None)  # type: ignore[arg-type]
+        self.reply = reply
+        self.calls = 0
+
+    async def _call(self, image, mime_type):
+        raise AssertionError("ishlatilmasligi kerak")
+
+    async def _call_vision(self, system, user, image, temperature):
+        self.calls += 1
+        return json.dumps(self.reply)
+
+
+@pytest.mark.asyncio
+async def test_lookup_off_then_cache(make_client, monkeypatch):  # noqa: F811
+    calls = []
+
+    async def fake_fetch(client, code):
+        calls.append(code)
+        return parse_off(COLA) if code == "5449000000996" else None
+
+    monkeypatch.setattr(barcode, "fetch_off", fake_fetch)
+    c = await make_client([])
+    r = await c.get("/api/barcode/5449000000996", headers=auth())
+    assert r.status_code == 200
+    body = r.json()
+    assert body["name"] == "Coca-Cola" and body["source"] == "off" and body["suggested_grams"] == 330
+    # Ikkinchi marta — bazadan (Open Food Facts'ga so'rov ketmaydi)
+    assert (await c.get("/api/barcode/5449000000996", headers=auth())).status_code == 200
+    assert calls == ["5449000000996"]
+
+    # Topilmagan kod ham bir muddat eslab qolinadi
+    assert (await c.get("/api/barcode/4780000000001", headers=auth())).status_code == 404
+    assert (await c.get("/api/barcode/4780000000001", headers=auth())).status_code == 404
+    assert calls.count("4780000000001") == 1
+
+    assert (await c.get("/api/barcode/12ab", headers=auth())).status_code == 422
+    assert (await c.get("/api/barcode/5449000000996")).status_code == 401
+
+
+@pytest.mark.asyncio
+async def test_label_saves_product_for_everyone(make_client, monkeypatch):  # noqa: F811
+    async def no_off(client, code):
+        return None
+
+    monkeypatch.setattr(barcode, "fetch_off", no_off)
+    ai = LabelAI({"is_food": True, "name": "Nestle kefir 2.5%", "brand": "Nestle", "kcal_100g": 53,
+                  "protein_100g": 2.9, "fat_100g": 2.5, "carbs_100g": 4, "package_g": 450})
+    c = await make_client([ai])
+    code = "4780000000002"
+    assert (await c.get(f"/api/barcode/{code}", headers=auth())).status_code == 404
+
+    r = await c.post(f"/api/barcode/{code}/label", headers=auth(), files={"photo": ("l.jpg", jpeg_bytes(), "image/jpeg")})
+    assert r.status_code == 200, r.text
+    body = r.json()
+    assert body["name"] == "Nestle kefir 2.5%" and body["source"] == "label" and body["suggested_grams"] == 450
+    assert ai.calls == 1
+
+    # Boshqa foydalanuvchi ham endi darhol topadi
+    r = await c.get(f"/api/barcode/{code}", headers=auth(222))
+    assert r.status_code == 200 and r.json()["kcal_100g"] == 53
+
+    # Barcode orqali saqlash
+    r = await c.post("/api/meals/batch", headers=auth(), json={"items": [{
+        "name": body["name"], "grams": 200, "kcal_100g": 53, "protein_100g": 2.9, "fat_100g": 2.5,
+        "carbs_100g": 4, "source": "barcode"}]})
+    assert r.status_code in (200, 201) and r.json()[0]["kcal"] == 106
+
+
+@pytest.mark.asyncio
+async def test_label_unreadable(make_client, monkeypatch):  # noqa: F811
+    c = await make_client([LabelAI({"is_food": False})])
+    r = await c.post("/api/barcode/47800000000031/label", headers=auth(),
+                     files={"photo": ("l.jpg", jpeg_bytes(), "image/jpeg")})
+    assert r.status_code == 422 and "o'qib bo'lmadi" in r.json()["detail"]

@@ -79,6 +79,7 @@ def create_app(settings: Optional[Settings] = None, chain: Optional[FoodRecogniz
         app.state.sessionmaker = make_sessionmaker(engine)
         app.state.webhook_tasks: Set[asyncio.Task] = set()
         http = make_http_client(settings)
+        app.state.http = http  # tashqi API'lar (Open Food Facts va h.k.)
         app.state.chain = chain or build_chain(settings, http)
         # Foydalanuvchi kutib turgan ratsion so'rovlari uchun — yengil (tez) modellar birinchi
         app.state.fast_chain = app.state.chain.prefer(settings.fast_plan_model_list)

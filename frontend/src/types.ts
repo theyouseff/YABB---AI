@@ -130,9 +130,26 @@ export interface MealCreate {
   protein_100g: number;
   fat_100g: number;
   carbs_100g: number;
-  source?: "ai" | "manual";
+  source?: "ai" | "manual" | "barcode";
   ai_provider?: string | null;
   photo?: string | null;
+}
+
+/** Shtrix kod bo'yicha mahsulot (qiymatlar 100 g uchun) */
+export interface BarcodeProduct {
+  code: string;
+  name: string;
+  brand: string | null;
+  kcal_100g: number;
+  protein_100g: number;
+  fat_100g: number;
+  carbs_100g: number;
+  package_g: number | null;
+  serving_g: number | null;
+  image_url: string | null;
+  /** off — Open Food Facts; label — yorliqdan o'qilgan; guess — AI taxmini */
+  source: "off" | "label" | "guess";
+  suggested_grams: number;
 }
 
 export interface RecognizeResult {

@@ -6,12 +6,12 @@ import Onboarding from "./Onboarding";
 import { forgetPlan, PlanPage, prefetchPlan } from "./PlanPage";
 import { TrainerPage } from "./TrainerPage";
 import { HistoryPage, ProfilePage, TodayPage } from "./pages";
-import { CameraView, cameraSupported } from "./camera";
+import { CameraView, cameraSupported, type CameraMode } from "./camera";
 import {
   AnalyzeSheet, EditMealSheet, NotificationsSheet, TextFoodSheet, WaterSheet, WeightSheet, type AnalyzeState,
 } from "./sheets";
 import { haptic, insideTelegram } from "./telegram";
-import type { Day, Me, Meal, MealCreate, Water } from "./types";
+import type { BarcodeProduct, Day, Me, Meal, MealCreate, RecognizeResult, Water } from "./types";
 
 type Tab = "today" | "plan" | "trainer" | "history" | "settings";
 type Tool = "notifications" | "water" | "weight";
@@ -36,6 +36,11 @@ export default function App() {
   const [tool, setTool] = useState<Tool | null>(null);
   const fileRef = useRef<HTMLInputElement>(null);
   const [cameraOpen, setCameraOpen] = useState(false);
+  const [cameraMode, setCameraMode] = useState<CameraMode>("photo");
+  // Shtrix kod topilmaganda: shu kod uchun yorliq rasmga olinadi (kamera va galereya)
+  const [labelCode, setLabelCode] = useState<string | null>(null);
+  const labelRef = useRef<string | null>(null);
+  labelRef.current = labelCode;
   const [textFood, setTextFood] = useState<string | null>(null);  // "Yozish" oynasi (boshlang'ich matn)
   const toast = useToast();
 
@@ -77,18 +82,22 @@ export default function App() {
   }, [me, reloadDay]);
 
   // "Ovqat qo'shish": darhol ilova ichidagi kamera (pastda Galereya); kamera bo'lmasa — oddiy tanlash oynasi
-  const pickPhoto = () => {
+  const openCamera = (mode: CameraMode = "photo", label: string | null = null) => {
     haptic.tap();
+    setLabelCode(label);
+    setCameraMode(mode);
     if (cameraSupported()) setCameraOpen(true);
     else fileRef.current?.click();
   };
+  const pickPhoto = () => openCamera("photo");
   const openGallery = () => {
     setCameraOpen(false);
     fileRef.current?.click();
   };
-  const closeCamera = useCallback(() => setCameraOpen(false), []);
+  const closeCamera = useCallback(() => { setCameraOpen(false); setLabelCode(null); }, []);
   const openWrite = () => {
     setCameraOpen(false);
+    setLabelCode(null);
     setTextFood("");
   };
   const closeTextFood = useCallback(() => setTextFood(null), []);
@@ -111,7 +120,67 @@ export default function App() {
   async function onFile(e: React.ChangeEvent<HTMLInputElement>) {
     const file = e.target.files?.[0];
     e.target.value = "";
-    if (file) await analyzeFile(file);
+    if (!file) return;
+    if (labelRef.current) await readLabel(labelRef.current, file);
+    else await analyzeFile(file);
+  }
+
+  /** Shtrix kod: mahsulot bazadan → "Qancha yedingiz?" (topilmasa — yorliqni rasmga olish taklifi) */
+  async function lookupBarcode(code: string) {
+    setCameraOpen(false);
+    setAnalyze({ stage: "loading", preview: null, barcode: code });
+    try {
+      const p = await api.barcode(code);
+      haptic.tap();
+      setAnalyze({ stage: "confirm", preview: p.image_url, barcode: code, result: productResult(p) });
+    } catch (err) {
+      if (err instanceof ApiError && err.status === 404) {
+        haptic.error();
+        setAnalyze({ stage: "missing", preview: null, barcode: code });
+      } else {
+        haptic.error();
+        setAnalyze({ stage: "error", preview: null, barcode: code, message: err instanceof ApiError ? err.message : "Xatolik yuz berdi" });
+      }
+    }
+  }
+
+  /** Topilmagan mahsulot yorlig'i: AI qiymatlarni o'qiydi, mahsulot bazaga qo'shiladi */
+  async function readLabel(code: string, file: File) {
+    setCameraOpen(false);
+    setLabelCode(null);
+    const preview = URL.createObjectURL(file);
+    setAnalyze({ stage: "loading", preview, barcode: code });
+    try {
+      const p = await api.barcodeLabel(code, await compressImage(file));
+      haptic.tap();
+      setAnalyze({ stage: "confirm", preview, barcode: code, result: productResult(p) });
+    } catch (err) {
+      haptic.error();
+      setAnalyze({ stage: "error", preview, barcode: code, message: err instanceof ApiError ? err.message : "Xatolik yuz berdi" });
+    }
+  }
+
+  /** Brend nomda bo'lmasa va qisqa bo'lsa qo'shiladi: "Kefir 2.5% (Lactel)"; "Coca Cola (COCA-COLA SERVICES SA/NV)" emas */
+  function withBrand(name: string, brand: string | null) {
+    const norm = (v: string) => v.toLowerCase().replace(/[^\p{L}\p{N}]/gu, "");
+    const first = norm((brand ?? "").split(/[\s,]/)[0] ?? "");
+    if (!brand || !first || norm(name).includes(first) || brand.length > 24) return name;
+    return `${name} (${brand})`;
+  }
+
+  function productResult(p: BarcodeProduct): RecognizeResult {
+    const grams = p.suggested_grams || 100;
+    return {
+      is_food: true,
+      items: [{
+        name: withBrand(p.name, p.brand),
+        name_en: null, confidence: p.source === "guess" ? 0.5 : 1,
+        kcal_100g: p.kcal_100g, protein_100g: p.protein_100g, fat_100g: p.fat_100g, carbs_100g: p.carbs_100g,
+        suggested_grams: grams,
+      }],
+      photo: null, saved_meals: [], today_totals: day?.totals ?? { kcal: 0, protein: 0, fat: 0, carbs: 0 },
+      goal_kcal: me?.daily_kcal_goal ?? 0, provider: p.source, remaining_today: 99,
+    };
   }
 
   async function analyzeFile(file: File) {
@@ -244,7 +313,19 @@ export default function App() {
       )}
 
       <input ref={fileRef} type="file" accept="image/*" hidden onChange={onFile} />
-      {cameraOpen && <CameraView onCapture={analyzeFile} onGallery={openGallery} onWrite={openWrite} onClose={closeCamera} />}
+      {cameraOpen && (
+        <CameraView
+          key={labelCode ?? cameraMode}
+          initialMode={cameraMode}
+          label={!!labelCode}
+          onCapture={(file) => (labelCode ? readLabel(labelCode, file) : analyzeFile(file))}
+          onBarcode={lookupBarcode}
+          onGallery={openGallery}
+          onWrite={openWrite}
+          onClose={closeCamera}
+          onError={showError}
+        />
+      )}
       {textFood !== null && <TextFoodSheet initial={textFood} onClose={closeTextFood} onSubmit={analyzeText} />}
 
       <nav className="tabbar">
@@ -299,7 +380,10 @@ export default function App() {
           onEdit={setEditing}
           onConfirm={confirmMeals}
           onReanalyze={reanalyze}
+          onLabel={(code) => { closeAnalyze(); openCamera("photo", code); }}
+          onPhoto={() => { closeAnalyze(); openCamera("photo"); }}
           onRetry={() => {
+            if (analyze.barcode) { closeAnalyze(); openCamera("barcode"); return; }
             const retryText = analyze.preview ? null : analyze.text ?? "";
             closeAnalyze();
             if (retryText === null) pickPhoto();

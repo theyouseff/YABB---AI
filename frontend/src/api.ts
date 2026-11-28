@@ -1,6 +1,6 @@
 import { tg } from "./telegram";
 import type {
-  Adaptive, ChatMessage, Day, DayPlan, MealCreate, PlanMeal, Dish, DishEaten, FavoriteIn, Me, Meal, MeUpdate, Plan, ProfileIn, RecognizeResult, Water, Week, Weight,
+  Adaptive, BarcodeProduct, ChatMessage, Day, DayPlan, MealCreate, PlanMeal, Dish, DishEaten, FavoriteIn, Me, Meal, MeUpdate, Plan, ProfileIn, RecognizeResult, Water, Week, Weight,
   WeightSaved,
 } from "./types";
 
@@ -104,6 +104,14 @@ export const api = {
     form.append("photo", photo, "photo.jpg");
     if (hint?.trim()) form.append("hint", hint.trim().slice(0, 300));
     return request<RecognizeResult>(`/recognize?auto_save=${autoSave}`, { method: "POST", body: form });
+  },
+  /** Shtrix kod: o'z bazamiz → Open Food Facts. Topilmasa — 404 */
+  barcode: (code: string) => request<BarcodeProduct>(`/barcode/${encodeURIComponent(code)}`),
+  /** Topilmagan mahsulot yorlig'i: AI o'qiydi va bazaga qo'shadi */
+  barcodeLabel: (code: string, photo: Blob) => {
+    const form = new FormData();
+    form.append("photo", photo, "label.jpg");
+    return request<BarcodeProduct>(`/barcode/${encodeURIComponent(code)}/label`, { method: "POST", body: form });
   },
   saveMeals: (items: MealCreate[]) => request<Meal[]>("/meals/batch", json("POST", { items })),
   updateMeal: (id: number, data: { grams?: number; name?: string }) =>

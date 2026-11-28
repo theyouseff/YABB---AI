@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import { api, ApiError } from "./api";
-import { IconBell, IconClose, IconDrop, IconScale, IconUndo, MacroDots, MealRow, Sheet, Switch } from "./components";
+import { IconBarcode, IconBell, IconCamera, IconClose, IconDrop, IconScale, IconUndo, MacroDots, MealRow, Sheet, Switch } from "./components";
 import { n0 } from "./format";
 import { confirmDialog, haptic } from "./telegram";
 import type { Adaptive, Me, Meal, MealCreate, RecognizeResult, RecognizedItem, Water, Weight } from "./types";
@@ -8,16 +8,27 @@ import type { Adaptive, Me, Meal, MealCreate, RecognizeResult, RecognizedItem, W
 const errText = (e: unknown, fallback: string) => (e instanceof ApiError ? e.message : fallback);
 
 /* ---------- Rasm tahlili: jarayon va natija ---------- */
-/** preview — rasm (kamera/galereya); text — "Yozish" orqali kiritilgan matn (rasm bo'lmaydi) */
+/** preview — rasm (kamera/galereya/mahsulot rasmi); text — "Yozish" orqali kiritilgan matn;
+ *  barcode — shtrix kod orqali qo'shilganda (preview bo'lsa — yorliq rasmi) */
+type Base = { preview: string | null; text?: string; barcode?: string };
 export type AnalyzeState =
-  | { stage: "loading"; preview: string | null; text?: string; hint?: string }
-  | { stage: "confirm"; preview: string | null; text?: string; result: RecognizeResult }
-  | { stage: "done"; preview: string | null; text?: string; result: RecognizeResult }
-  | { stage: "error"; preview: string | null; text?: string; message: string };
+  | (Base & { stage: "loading"; hint?: string })
+  | (Base & { stage: "confirm"; result: RecognizeResult })
+  | (Base & { stage: "done"; result: RecognizeResult })
+  | (Base & { stage: "error"; message: string })
+  | (Base & { stage: "missing"; barcode: string });
 
-/** Tahlil oynasining tepasi: rasm yoki yozilgan matn */
+/** Tahlil oynasining tepasi: rasm, shtrix kod yoki yozilgan matn */
 function Source({ state, dim }: { state: AnalyzeState; dim?: boolean }) {
   if (state.preview) return <img src={state.preview} alt="" className={dim ? "dim" : ""} />;
+  if (state.barcode) {
+    return (
+      <div className={`analyzing-code ${dim ? "dim" : ""}`}>
+        <IconBarcode />
+        <span>{state.barcode}</span>
+      </div>
+    );
+  }
   return <blockquote className={`analyzing-text ${dim ? "dim" : ""}`}>«{state.text}»</blockquote>;
 }
 
@@ -35,7 +46,7 @@ function AnalyzingPhase() {
 }
 
 export function AnalyzeSheet({
-  state, onClose, onEdit, onRetry, onConfirm, onReanalyze,
+  state, onClose, onEdit, onRetry, onConfirm, onReanalyze, onLabel, onPhoto,
 }: {
   state: AnalyzeState;
   onClose: () => void;
@@ -43,7 +54,16 @@ export function AnalyzeSheet({
   onRetry: () => void;
   onConfirm: (items: MealCreate[]) => Promise<void>;
   onReanalyze?: (hint: string) => void;
+  /** Shtrix kod topilmadi: yorliqni rasmga olish / ovqatni oddiy rasmga olish */
+  onLabel?: (code: string) => void;
+  onPhoto?: () => void;
 }) {
+  const isLabel = !!state.barcode && !!state.preview && state.stage === "loading";
+  const loadingTitle = state.barcode
+    ? isLabel ? "Yorliq o'qilmoqda…" : "Mahsulot qidirilmoqda…"
+    : state.preview ? "Ovqat tahlil qilinmoqda…" : "Kaloriya hisoblanmoqda…";
+  const loadingHint = state.barcode && !isLabel ? "Odatda 1–2 soniya"
+    : state.preview ? "Odatda 3–8 soniya" : "Odatda 2–4 soniya";
   return (
     <Sheet onClose={onClose}>
       {state.stage === "confirm" && (
@@ -52,10 +72,28 @@ export function AnalyzeSheet({
       {state.stage === "loading" && (
         <div className="analyzing">
           <Source state={state} />
-          <p className="analyzing-title">{state.preview ? "Ovqat tahlil qilinmoqda…" : "Kaloriya hisoblanmoqda…"}</p>
+          <p className="analyzing-title">{loadingTitle}</p>
           {state.hint && <p className="hint">Izoh: «{state.hint}»</p>}
-          {state.preview && <AnalyzingPhase />}
-          <p className="hint">{state.preview ? "Odatda 3–8 soniya" : "Odatda 2–4 soniya"}</p>
+          {state.preview && !state.barcode && <AnalyzingPhase />}
+          <p className="hint">{loadingHint}</p>
+        </div>
+      )}
+
+      {state.stage === "missing" && (
+        <div className="analyzing">
+          <Source state={state} dim />
+          <p className="analyzing-title">Bu mahsulot bazada yo'q</p>
+          <p className="hint">
+            Qadoqdagi ozuqaviy qiymat jadvalini rasmga oling — AI uni o'qib, bazaga qo'shadi.
+            Keyingi safar bu kod darhol topiladi.
+          </p>
+          <div className="analyzing-actions">
+            {onLabel && <button className="btn" onClick={() => onLabel(state.barcode)}>
+              <IconCamera /> Yorliqni rasmga olish
+            </button>}
+            {onPhoto && <button className="btn secondary" onClick={onPhoto}>Mahsulotni o'zini rasmga olish</button>}
+            <button className="btn secondary" onClick={onClose}>Yopish</button>
+          </div>
         </div>
       )}
 
@@ -64,7 +102,9 @@ export function AnalyzeSheet({
           <Source state={state} dim />
           <p className="analyzing-title">{state.message}</p>
           <div className="analyzing-actions">
-            <button className="btn" onClick={onRetry}>{state.preview ? "Boshqa rasm tanlash" : "Qayta yozish"}</button>
+            <button className="btn" onClick={onRetry}>
+              {state.barcode ? "Qayta skanerlash" : state.preview ? "Boshqa rasm tanlash" : "Qayta yozish"}
+            </button>
             <button className="btn secondary" onClick={onClose}>Yopish</button>
           </div>
         </div>
@@ -534,7 +574,8 @@ function ConfirmGrams({ state, onConfirm, onCancel, onReanalyze }: {
     try {
       await onConfirm(active.map((r) => ({
         name: r.item.name, grams: Math.round(g(r)), kcal_100g: r.item.kcal_100g, protein_100g: r.item.protein_100g,
-        fat_100g: r.item.fat_100g, carbs_100g: r.item.carbs_100g, source: "ai", ai_provider: state.result.provider,
+        fat_100g: r.item.fat_100g, carbs_100g: r.item.carbs_100g, source: state.barcode ? "barcode" : "ai",
+        ai_provider: state.result.provider,
         photo: state.result.photo ?? null,
       })));
     } catch {
@@ -544,9 +585,13 @@ function ConfirmGrams({ state, onConfirm, onCancel, onReanalyze }: {
 
   return (
     <div className="confirm">
-      {state.preview && <img className="confirm-photo" src={state.preview} alt="" />}
+      {state.preview && <img className={`confirm-photo ${state.barcode ? "contain" : ""}`} src={state.preview} alt="" />}
       <h2>Qancha yedingiz?</h2>
-      <p className="hint">AI taxminini yozib qo'ydi — kerak bo'lsa grammni to'g'rilang.</p>
+      <p className="hint">{state.barcode
+        ? state.result.provider === "guess"
+          ? "Yorliq o'qilmadi — qiymatlar AI taxmini. Grammni kiriting."
+          : "Qiymatlar qadoqdagi ma'lumotdan. Necha gramm (ml) yedingiz?"
+        : "AI taxminini yozib qo'ydi — kerak bo'lsa grammni to'g'rilang."}</p>
       {rows.map((r, i) => r.removed ? null : (
         <div className="confirm-item" key={i}>
           <div className="confirm-head">
@@ -583,7 +628,7 @@ function ConfirmGrams({ state, onConfirm, onCancel, onReanalyze }: {
           </div>
         </div>
       ))}
-      {onReanalyze && state.preview && (fixOpen ? (
+      {onReanalyze && state.preview && !state.barcode && (fixOpen ? (
         <div className="confirm-fix">
           <b>AI nimani noto'g'ri topdi?</b>
           <p className="hint">Taom nomi, dona soni yoki tarkibini yozing — AI rasmni shu izoh bilan qayta ko'radi.</p>

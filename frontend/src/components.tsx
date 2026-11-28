@@ -170,6 +170,21 @@ export const IconApple = () => (
     <path d="M12 8c0-2 .8-3.6 2.5-4.5" />
   </Svg>
 );
+export const IconBarcode = () => (
+  <Svg>
+    <path d="M4 7V5.5A1.5 1.5 0 0 1 5.5 4H7M17 4h1.5A1.5 1.5 0 0 1 20 5.5V7M20 17v1.5a1.5 1.5 0 0 1-1.5 1.5H17M7 20H5.5A1.5 1.5 0 0 1 4 18.5V17" />
+    <path d="M7.5 8v8M10 8v8M12.5 8v8M15 8v8M16.8 8v8" />
+  </Svg>
+);
+export const IconFlip = () => (
+  <Svg>
+    <path d="M19.5 9.5A7.5 7.5 0 0 0 6 6.5L4.5 8" />
+    <path d="M4.5 4v4h4" />
+    <path d="M4.5 14.5A7.5 7.5 0 0 0 18 17.5l1.5-1.5" />
+    <path d="M19.5 20v-4h-4" />
+    <circle cx="12" cy="12" r="2.2" />
+  </Svg>
+);
 export const IconBolt = () => (
   <Svg>
     <path d="M13 3 5.5 13.5H12L11 21l7.5-10.5H12z" />

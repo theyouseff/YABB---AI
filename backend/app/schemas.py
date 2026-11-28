@@ -153,7 +153,7 @@ class MealCreate(BaseModel):
     protein_100g: float = Field(default=0, ge=0, le=100)
     fat_100g: float = Field(default=0, ge=0, le=100)
     carbs_100g: float = Field(default=0, ge=0, le=100)
-    source: Literal["ai", "manual"] = "ai"
+    source: Literal["ai", "manual", "barcode"] = "ai"
     ai_provider: Optional[str] = Field(default=None, max_length=32)
     eaten_at: Optional[datetime] = None
     # Tanish paytida saqlangan rasm (RecognizeOut.photo) — faqat shu ko'rinishdagi yo'l qabul qilinadi

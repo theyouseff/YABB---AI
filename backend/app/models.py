@@ -179,3 +179,23 @@ class FavoriteDish(Base):
     title: Mapped[str] = mapped_column(String(200))
     meal_json: Mapped[str] = mapped_column(Text)
     created_at: Mapped[datetime] = mapped_column(UTCDateTime, default=utcnow)
+
+
+class BarcodeProduct(Base):
+    """Shtrix kod bo'yicha mahsulot (Open Food Facts'dan yoki foydalanuvchi yorlig'idan AI o'qigan)."""
+
+    __tablename__ = "barcode_products"
+
+    code: Mapped[str] = mapped_column(String(14), primary_key=True)
+    source: Mapped[str] = mapped_column(String(8), default="off")  # off | label | guess | miss (topilmadi)
+    name: Mapped[str] = mapped_column(String(200), default="")
+    brand: Mapped[Optional[str]] = mapped_column(String(100), nullable=True)
+    kcal_100g: Mapped[float] = mapped_column(Float, default=0)
+    protein_100g: Mapped[float] = mapped_column(Float, default=0)
+    fat_100g: Mapped[float] = mapped_column(Float, default=0)
+    carbs_100g: Mapped[float] = mapped_column(Float, default=0)
+    package_g: Mapped[Optional[float]] = mapped_column(Float, nullable=True)  # butun qadoq
+    serving_g: Mapped[Optional[float]] = mapped_column(Float, nullable=True)  # bitta porsiya
+    image_url: Mapped[Optional[str]] = mapped_column(String(300), nullable=True)
+    created_by: Mapped[Optional[int]] = mapped_column(BigInteger, nullable=True)
+    updated_at: Mapped[datetime] = mapped_column(UTCDateTime, default=utcnow)
