@@ -27,15 +27,17 @@ def build_providers(settings: Settings, client: httpx.AsyncClient) -> List[FoodP
         if cls is None:
             log.warning("Noma'lum AI provayder: %s", name)
             continue
-        key = getattr(settings, f"{name}_api_key")
+        keys = [k.strip() for k in getattr(settings, f"{name}_api_key").split(",") if k.strip()]
         models = [m.strip() for m in getattr(settings, f"{name}_model").split(",") if m.strip()]
-        if not key:
+        if not keys:
             log.info("%s kaliti yo'q — zanjirdan chiqarildi", name)
             continue
-        # Bir provayderning bir nechta modeli bo'lishi mumkin (har birining limiti alohida):
-        # GEMINI_MODEL=gemini-3.6-flash,gemini-3.5-flash-lite
+        # Bir provayderning bir nechta modeli va kaliti bo'lishi mumkin (har bir kalit — alohida Google loyihasi,
+        # limiti alohida): GEMINI_MODEL=gemini-3.6-flash,gemini-3.5-flash-lite, GEMINI_API_KEY=kalit1,kalit2.
+        # Tartib: avval eng kuchli model barcha kalitlar bilan, keyin keyingi model — kuchli model uzoqroq ishlaydi.
         for model in models:
-            providers.append(cls(key, model, client))
+            for key in keys:
+                providers.append(cls(key, model, client))
     return providers
 
 

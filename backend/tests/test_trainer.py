@@ -113,6 +113,16 @@ def test_trainer_and_plan_prompts_include_knowledge_base():
     from app.mealplan import SYSTEM_PROMPT as PLAN
     from app.trainer import SYSTEM_PROMPT as TRAINER
 
+    from app.knowledge import knowledge_for
+    from app.mealplan import plan_system_prompt
+    from app.trainer import system_prompt
+
     assert KNOWLEDGE in TRAINER and "Evidence rules" in PLAN
     assert "JSST 2020" in KNOWLEDGE and all(v.startswith("https://") for v in SOURCES.values())
-    assert len(TRAINER) < 9000  # bepul AI limiti uchun ixcham
+    # Maqsadga qarab faqat kerakli bo'lim — ixcham (bepul AI limiti uchun)
+    lose, gain = system_prompt("lose"), system_prompt("gain")
+    assert "OZISH" in lose and "VAZN OLISH" not in lose
+    assert "VAZN OLISH" in gain and "DIETFITS" not in gain
+    assert knowledge_for(None) == KNOWLEDGE
+    assert len(lose) < 9000 and len(gain) < 9000
+    assert "Muscle gain day" in plan_system_prompt("gain") and "Fat loss day" in plan_system_prompt("lose")

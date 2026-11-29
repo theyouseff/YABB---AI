@@ -6,7 +6,7 @@ from datetime import date, datetime
 from html import escape
 from typing import Optional, Sequence
 
-from .knowledge import KNOWLEDGE
+from .knowledge import KNOWLEDGE, knowledge_for
 from .models import ChatMessage, Meal, User
 
 GOAL_UZ = {"lose": "ozish", "maintain": "vaznni saqlash", "gain": "vazn olish (semirish)"}
@@ -32,7 +32,13 @@ Qoidalar:
   Savol ulardan tashqarida bo'lsa — umumiy ilmiy konsensusga tayan; ishonching komil bo'lmasa, shuni ochiq ayt.
   Mif va moda gaplarni (masalan "kechqurun ovqat yog' bo'ladi", "detoks") ilmiy dalil bilan muloyim rad et."""
 
-SYSTEM_PROMPT = SYSTEM_PROMPT + "\n\n" + KNOWLEDGE
+BASE_PROMPT = SYSTEM_PROMPT
+SYSTEM_PROMPT = BASE_PROMPT + "\n\n" + KNOWLEDGE
+
+
+def system_prompt(goal: Optional[str]) -> str:
+    """Trener uchun tizim prompti: umumiy ilmiy qoidalar + foydalanuvchi maqsadiga mos bo'lim."""
+    return BASE_PROMPT + "\n\n" + knowledge_for(goal)
 
 MAX_HISTORY = 12
 MAX_REPLY = 3500

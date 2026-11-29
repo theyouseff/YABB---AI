@@ -79,6 +79,7 @@ def _out(rr: RecognitionResult, user: User) -> RecognizeOut:
             kcal_100g=it.kcal_100g, protein_100g=it.protein_100g,
             fat_100g=it.fat_100g, carbs_100g=it.carbs_100g,
             suggested_grams=grams, suggested=NutritionOut(**it.nutrition_for(grams).model_dump()),
+            ref=it.ref, ai_grams=it.ai_grams, calibrated=it.calibrated,
         ))
     return RecognizeOut(
         is_food=rr.result.is_food and bool(items),

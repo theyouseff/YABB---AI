@@ -144,6 +144,9 @@ class RecognizedItem(BaseModel):
     carbs_100g: float
     suggested_grams: float
     suggested: NutritionOut
+    ref: Optional[str] = None          # ma'lumotnoma jadvalidagi taom turi
+    ai_grams: Optional[float] = None   # AI ning xom taxmini (shaxsiy moslashtirishdan oldin)
+    calibrated: bool = False           # taxmin foydalanuvchining odatiy porsiyasiga moslandi
 
 
 
@@ -160,6 +163,9 @@ class MealCreate(BaseModel):
     eaten_at: Optional[datetime] = None
     # Tanish paytida saqlangan rasm (RecognizeOut.photo) — faqat shu ko'rinishdagi yo'l qabul qilinadi
     photo: Optional[str] = Field(default=None, pattern=r"^meals/[0-9a-f]{32}\.jpg$")
+    # Shaxsiy porsiya moslashtirish uchun (rasmdan tanilgan ovqat): taom turi va AI ning xom taxmini
+    ref: Optional[str] = Field(default=None, max_length=40)
+    ai_grams: Optional[float] = Field(default=None, gt=0, le=5000)
 
 
 class MealBatchIn(BaseModel):

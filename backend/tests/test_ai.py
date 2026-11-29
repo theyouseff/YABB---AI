@@ -177,3 +177,9 @@ def test_factory_multiple_models_per_provider():
     s = Settings(_env_file=None, gemini_api_key="g", groq_api_key="", openrouter_api_key="",
                  gemini_model="m1, m2", ai_provider_order="gemini")
     assert [(p.name, p.model) for p in build_providers(s, client=None)] == [("gemini", "m1"), ("gemini", "m2")]  # type: ignore[arg-type]
+
+
+def test_factory_multiple_keys_strongest_model_first():
+    s = Settings(_env_file=None, gemini_api_key="k1, k2", gemini_model="strong,lite", ai_provider_order="gemini")
+    got = [(p.model, p.api_key) for p in build_providers(s, client=None)]  # type: ignore[arg-type]
+    assert got == [("strong", "k1"), ("strong", "k2"), ("lite", "k1"), ("lite", "k2")]

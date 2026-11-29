@@ -41,7 +41,7 @@ Rules:
 - If the photo does not contain food or drink, return is_food=false and an empty items list.
 - Respond with ONLY a JSON object, no markdown, no explanations.
 
-REFERENCE TABLE (key: name — kcal/protein/fat/carbs per 100 g, typical portion):
+REFERENCE TABLE (key: name kcal/protein/fat/carbs per 100 g ~typical portion or one piece):
 """ + prompt_table() + """
 
 JSON format:

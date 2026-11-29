@@ -123,6 +123,11 @@ export interface RecognizedItem {
   fat_100g: number;
   carbs_100g: number;
   suggested_grams: number;
+  /** Ma'lumotnoma jadvalidagi taom turi va AI ning xom taxmini (shaxsiy moslashtirish uchun) */
+  ref?: string | null;
+  ai_grams?: number | null;
+  /** Taxmin foydalanuvchining odatiy porsiyasiga moslandi */
+  calibrated?: boolean;
 }
 
 export interface MealCreate {
@@ -135,6 +140,8 @@ export interface MealCreate {
   source?: "ai" | "manual" | "barcode";
   ai_provider?: string | null;
   photo?: string | null;
+  ref?: string | null;
+  ai_grams?: number | null;
 }
 
 /** Shtrix kod bo'yicha mahsulot (qiymatlar 100 g uchun) */

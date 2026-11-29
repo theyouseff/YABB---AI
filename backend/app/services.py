@@ -15,10 +15,11 @@ from .ai import AllProvidersFailed, FoodRecognizerChain, FoodResult
 from .config import Settings
 from .db import utcnow
 from .dish_images import DishImageWorker
+from .calibration import factors as calibration_factors
 from .food_db import refine
 from .images import BadImage, prepare_image
 from .media import dish_rel, meal_photo_bytes, media_url, new_meal_rel
-from .mealplan import SYSTEM_PROMPT as PLAN_SYSTEM_PROMPT
+from .mealplan import plan_system_prompt
 from .mealplan import MEAL_LABEL, DayMenu, PlanItem, PlanMeal, build_user_prompt, fit_to_target, item_per_100g, parse_menu, plan_out
 from .models import AILog, ChatMessage, FavoriteDish, Meal, MealPlan, User
 from .schemas import Totals
@@ -208,6 +209,17 @@ async def recognize_text_and_save(
     )
 
 
+async def apply_calibration(session: AsyncSession, user_id: int, result: FoodResult) -> None:
+    """AI gramm taxminini foydalanuvchi oldingi tuzatishlariga moslaydi (xom taxmin ai_grams da qoladi)."""
+    found = await calibration_factors(session, user_id, [i.ref for i in result.items if i.ref])
+    for item in result.items:
+        item.ai_grams = item.estimated_grams
+        k = found.get(item.ref or "")
+        if k and item.estimated_grams and abs(k - 1) >= 0.05:
+            item.estimated_grams = round(item.estimated_grams * k)
+            item.calibrated = True
+
+
 async def recognize_and_save(
     session: AsyncSession,
     chain: FoodRecognizerChain,
@@ -243,6 +255,7 @@ async def recognize_and_save(
         raise AIUnavailable()
 
     result = refine(outcome.result)  # jadval qiymatlari + BJU/kkal mosligi
+    await apply_calibration(session, user.id, result)  # foydalanuvchining odatiy porsiyasi
     saved: List[Meal] = []
     photo = None
     if result.is_food and result.items:
@@ -422,7 +435,7 @@ async def get_today_plan(
 
         prompt = await _plan_prompt(session, user, today, row, products)
         try:
-            out = await chain.generate(PLAN_SYSTEM_PROMPT, prompt, parse_menu, temperature=0.9,
+            out = await chain.generate(plan_system_prompt(user.goal), prompt, parse_menu, temperature=0.9,
                                        timeout_seconds=PLAN_TIMEOUT)
             attempts = out.attempts
         except AllProvidersFailed as e:
@@ -481,7 +494,7 @@ async def stream_today_plan(
         attempts: list = []
         parser, text, shown, menu, provider = MealStreamParser(), "", 0, None, None
         try:
-            async for chunk in chain.stream(PLAN_SYSTEM_PROMPT, prompt, temperature=0.9,
+            async for chunk in chain.stream(plan_system_prompt(user.goal), prompt, temperature=0.9,
                                             timeout_seconds=PLAN_TIMEOUT, attempts=attempts):
                 text += chunk
                 for obj in parser.feed(chunk):
@@ -496,7 +509,7 @@ async def stream_today_plan(
         except (ProviderError, AllProvidersFailed, ValueError) as e:
             log.warning("Ratsion oqimi muvaffaqiyatsiz (%r) — oddiy so'rov bilan qayta", e)
             try:
-                out = await chain.generate(PLAN_SYSTEM_PROMPT, prompt, parse_menu, temperature=0.9,
+                out = await chain.generate(plan_system_prompt(user.goal), prompt, parse_menu, temperature=0.9,
                                            timeout_seconds=PLAN_TIMEOUT)
                 attempts += out.attempts
                 menu, provider = out.value, out.provider
@@ -530,7 +543,7 @@ async def ensure_next_variant(sessionmaker, chain: FoodRecognizerChain, user_id:
         variant_before = row.variant
         prompt = await _plan_prompt(session, user, today, row, "")
         try:
-            out = await chain.generate(PLAN_SYSTEM_PROMPT, prompt, parse_menu, temperature=0.9,
+            out = await chain.generate(plan_system_prompt(user.goal), prompt, parse_menu, temperature=0.9,
                                        timeout_seconds=PLAN_TIMEOUT)
         except AllProvidersFailed as e:
             _log_attempts(session, user.id, e.attempts)
@@ -655,7 +668,7 @@ async def _trainer_context(session: AsyncSession, user: User) -> str:
 
 async def ask_trainer(session: AsyncSession, chain: FoodRecognizerChain, user: User, question: str):
     """Savolni saqlaydi, AI trener javobini oladi va saqlaydi. (savol, javob) qaytaradi."""
-    from .trainer import SYSTEM_PROMPT as TRAINER_PROMPT, build_prompt, parse_reply
+    from .trainer import build_prompt, parse_reply, system_prompt
 
     question = question.strip()[:2000]
     since = datetime.now(timezone.utc) - timedelta(hours=24)
@@ -669,7 +682,7 @@ async def ask_trainer(session: AsyncSession, chain: FoodRecognizerChain, user: U
     user_msg = ChatMessage(user_id=user.id, role="user", content=question)
     session.add(user_msg)
     try:
-        out = await chain.generate(TRAINER_PROMPT, prompt, parse_reply, temperature=0.7,
+        out = await chain.generate(system_prompt(user.goal), prompt, parse_reply, temperature=0.7,
                                    timeout_seconds=45, json_output=False)
         attempts = out.attempts
     except AllProvidersFailed as e:

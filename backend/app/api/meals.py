@@ -8,6 +8,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from ..db import utcnow
 from ..deps import get_current_user, get_session
+from ..calibration import learn
 from ..models import Meal, User
 from ..schemas import MealBatchIn, MealCreate, MealOut, MealUpdate
 from ..services import get_own_meal, meals_between
@@ -54,7 +55,7 @@ async def create_meal(
 ):
     meal = Meal(
         user_id=user.id,
-        **body.model_dump(exclude={"eaten_at"}),
+        **body.model_dump(exclude={"eaten_at", "ref", "ai_grams"}),
         eaten_at=_clamp_time(body.eaten_at),
     )
     meal.recalc()
@@ -73,10 +74,12 @@ async def create_meals_batch(
     eaten_at = utcnow()
     meals = []
     for item in body.items:
-        meal = Meal(user_id=user.id, **item.model_dump(exclude={"eaten_at"}), eaten_at=eaten_at)
+        meal = Meal(user_id=user.id, **item.model_dump(exclude={"eaten_at", "ref", "ai_grams"}), eaten_at=eaten_at)
         meal.recalc()
         session.add(meal)
         meals.append(meal)
+        if item.source == "ai":  # foydalanuvchi tasdiqlagan gramm — keyingi taxminlar shunga moslashadi
+            await learn(session, user.id, item.ref, item.ai_grams, item.grams)
     await session.commit()
     return meals
 

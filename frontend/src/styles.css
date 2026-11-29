@@ -1050,3 +1050,4 @@ svg { display: block; flex-shrink: 0; }
 .analyzing-actions .btn svg { width: 20px; height: 20px; }
 .analyzing-actions .btn + .btn { margin-top: 10px; }
 .confirm-photo.contain { object-fit: contain; background: #fff; padding: 8px; }
+.confirm-calibrated { flex: none; padding: 3px 8px; border-radius: 999px; font-size: 11px; font-weight: 700; color: #7ad38a; background: rgba(90, 200, 120, .14); }

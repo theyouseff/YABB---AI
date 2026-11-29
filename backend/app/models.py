@@ -211,3 +211,15 @@ class AppMeta(Base):
 
     key: Mapped[str] = mapped_column(String(64), primary_key=True)
     value: Mapped[str] = mapped_column(Text, default="")
+
+
+class PortionCalibration(Base):
+    """Foydalanuvchining porsiya odati: haqiqiy gramm / AI taxmini (taom turi bo'yicha, app/calibration.py)."""
+
+    __tablename__ = "portion_calibration"
+
+    user_id: Mapped[int] = mapped_column(BigInteger, ForeignKey("users.id", ondelete="CASCADE"), primary_key=True)
+    ref: Mapped[str] = mapped_column(String(40), primary_key=True)
+    ratio: Mapped[float] = mapped_column(Float, default=1.0)
+    n: Mapped[int] = mapped_column(Integer, default=0)
+    updated_at: Mapped[datetime] = mapped_column(UTCDateTime, default=utcnow)

@@ -28,6 +28,9 @@ class FoodItem(BaseModel):
     estimated_grams: Optional[float] = Field(default=None, ge=0)
     # Ma'lumotnoma jadvalidagi kalit (app/food_db.py) — topilsa qiymatlar jadvaldan olinadi
     ref: Optional[str] = None
+    # Shaxsiy porsiya moslashtirish (app/calibration.py): AI ning xom taxmini va moslandimi
+    ai_grams: Optional[float] = None
+    calibrated: bool = False
 
     @field_validator("confidence", mode="before")
     @classmethod

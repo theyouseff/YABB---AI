@@ -14,7 +14,7 @@ MealType = Literal["breakfast", "lunch", "dinner", "snack"]
 
 MEAL_LABEL = {"breakfast": "Nonushta", "lunch": "Tushlik", "dinner": "Kechki ovqat", "snack": "Tamaddi"}
 WEEKDAYS = ["Dushanba", "Seshanba", "Chorshanba", "Payshanba", "Juma", "Shanba", "Yakshanba"]
-from .knowledge import PLAN_KNOWLEDGE
+from .knowledge import PLAN_KNOWLEDGE, plan_knowledge_for
 
 GOAL_TEXT = {"lose": "lose weight (fat loss)", "maintain": "maintain weight", "gain": "gain weight (muscle)"}
 ACTIVITY_TEXT = {"low": "low (sedentary)", "medium": "moderate", "high": "high"}
@@ -134,7 +134,13 @@ JSON format:
 }
 type is one of: breakfast, lunch, dinner, snack."""
 
-SYSTEM_PROMPT = SYSTEM_PROMPT + "\n\n" + PLAN_KNOWLEDGE
+BASE_PROMPT = SYSTEM_PROMPT
+SYSTEM_PROMPT = BASE_PROMPT + "\n\n" + PLAN_KNOWLEDGE
+
+
+def plan_system_prompt(goal: Optional[str]) -> str:
+    """Ratsion uchun: umumiy qoidalar + maqsadga mos (ozish / massa / saqlash)."""
+    return BASE_PROMPT + "\n\n" + plan_knowledge_for(goal)
 
 
 def build_user_prompt(user: User, day: date, avoid: Sequence[str], variant: int = 0, products: str = "") -> str:

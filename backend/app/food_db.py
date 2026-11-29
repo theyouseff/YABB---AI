@@ -127,6 +127,91 @@ _ROWS = [
     ("kola", "Kola / gazli shirin ichimlik", 42, 0, 0, 10.6, 330),
     ("sharbat", "Sharbat (meva)", 45, 0.5, 0.1, 11, 250),
     ("kofe_sutli", "Kofe sutli (latte, shakarsiz)", 50, 2.8, 2.4, 4, 300),
+    # --- Qo'shimcha o'zbek va Markaziy Osiyo taomlari ---
+    ("osh_toy", "To'y oshi / Samarqand oshi (yog'li)", 250, 7, 14, 24, 350),
+    ("qazi", "Qazi", 380, 16, 35, 0, 80),
+    ("jiz", "Jiz (qovurilgan go'sht)", 320, 22, 26, 0, 200),
+    ("beshbarmoq", "Beshbarmoq", 210, 12, 9, 20, 350),
+    ("xonim", "Xonim", 200, 8, 9, 22, 250),
+    ("ugra_osh", "Ugra osh", 70, 4, 2.5, 8, 400),
+    ("tovuq_shorva", "Tovuq sho'rva", 45, 4, 2, 3, 400),
+    ("chuchvara_shorva", "Chuchvara sho'rva", 95, 5, 4, 10, 400),
+    ("gumma", "Gumma / pirojki (qovurilgan)", 290, 8, 14, 33, 90),
+    ("qutob", "Qutob", 230, 6, 9, 31, 120),
+    ("sumalak", "Sumalak", 200, 4, 2, 41, 150),
+    ("halim", "Halim", 150, 8, 5, 18, 300),
+    ("qatlama", "Qatlama (yog'li non)", 380, 7, 20, 43, 120),
+    ("samarqand_non", "Samarqand non", 290, 9, 4, 54, 300),
+    ("ayron", "Ayron", 35, 1.7, 1.8, 2.5, 250),
+    ("kompot", "Kompot (shirin)", 60, 0.2, 0, 15, 250),
+    ("choy_shakarli", "Choy (shakarli)", 20, 0, 0, 5, 200),
+    ("sutli_choy", "Sutli choy", 30, 1.2, 1.2, 3.5, 200),
+    ("jigar", "Jigar (qovurilgan / kabob)", 190, 24, 9, 4, 100),
+    ("tovuq_qovurilgan", "Qovurilgan tovuq (terisi bilan)", 260, 24, 17, 2, 200),
+    ("qiyma", "Qovurilgan qiyma", 260, 20, 20, 0, 150),
+    ("kurka", "Kurka go'shti", 150, 29, 3.5, 0, 150),
+    ("tunets", "Tunets (o'z sharbatida)", 115, 25, 1.5, 0, 100),
+    ("brynza", "Brynza", 260, 18, 20, 0.5, 50),
+    # --- Rus va Yevropa taomlari ---
+    ("vinegret", "Vinegret", 100, 1.5, 6, 10, 150),
+    ("sezar", "Sezar salat (tovuqli)", 190, 11, 13, 7, 200),
+    ("grek_salat", "Grek salat", 110, 3, 9, 4, 200),
+    ("karam_salat", "Karam salati (yog'li)", 70, 1.5, 5, 5, 150),
+    ("solyanka", "Solyanka", 70, 4, 4.5, 3.5, 400),
+    ("shchi", "Shchi (karam sho'rva)", 40, 1.5, 2, 4, 400),
+    ("blinchik", "Blinchik (quymoq)", 230, 6, 9, 31, 60),
+    ("sirniki", "Sirniki", 220, 15, 9, 20, 60),
+    ("omlet", "Omlet", 155, 10, 12, 2, 150),
+    ("buterbrod", "Buterbrod (non + kolbasa/pishloq)", 280, 11, 15, 26, 80),
+    ("tefteli", "Tefteli", 190, 11, 11, 11, 150),
+    ("golubsi", "Golubsi", 120, 6, 6, 10, 250),
+    ("spagetti_bolonez", "Spagetti bolonez", 160, 7.5, 6, 19, 350),
+    ("grechka_gosht", "Grechka go'sht bilan", 160, 9, 6, 17, 300),
+    ("manniy_botqa", "Manniy bo'tqa (sutda)", 100, 3, 3.2, 15, 250),
+    # --- Fast-fud ---
+    ("tovuq_qanot", "Qovurilgan tovuq qanoti / strips", 290, 18, 19, 11, 150),
+    ("naggets", "Naggetslar", 280, 15, 17, 17, 120),
+    ("sushi", "Sushi / roll", 150, 5, 3.5, 25, 200),
+    ("sendvich", "Sendvich (tovuqli)", 230, 12, 9, 25, 200),
+    # --- Non, yorma, dukkaklilar ---
+    ("oq_non", "Oq non (buxanka)", 250, 8, 3, 48, 30),
+    ("qora_non", "Qora non", 210, 6.5, 1.2, 43, 30),
+    ("lavash_non", "Lavash (yupqa non)", 275, 9, 1.2, 56, 60),
+    ("loviya", "Loviya (pishgan)", 125, 8.5, 0.5, 22, 200),
+    ("noxat", "No'xat (pishgan)", 165, 9, 2.6, 27, 150),
+    ("mosh", "Mosh (pishgan)", 105, 7, 0.4, 19, 150),
+    ("yasmiq", "Yasmiq (pishgan)", 116, 9, 0.4, 20, 150),
+    ("myusli", "Myusli / granola", 420, 9, 14, 64, 50),
+    # --- Sut, ichimliklar ---
+    ("yogurt_tabiiy", "Yogurt (tabiiy, shakarsiz)", 60, 3.5, 3.2, 4.5, 150),
+    ("grek_yogurt", "Grek yogurti", 95, 9, 5, 4, 150),
+    ("kofe_qora", "Kofe (qora, shakarsiz)", 2, 0.1, 0, 0.3, 200),
+    ("kapuchino", "Kapuchino (shakarli)", 60, 2.8, 2.4, 6.8, 250),
+    ("energetik", "Energetik ichimlik", 45, 0, 0, 11, 250),
+    ("banan_kokteyl", "Banan-sutli kokteyl", 80, 3, 2.5, 11.5, 300),
+    ("protein_kokteyl", "Oqsilli kokteyl (suvda)", 40, 8, 0.5, 1, 300),
+    # --- Meva, sabzavot, quruq meva ---
+    ("shaftoli", "Shaftoli", 39, 0.9, 0.3, 9.5, 150),
+    ("orik", "O'rik", 48, 1.4, 0.4, 11, 40),
+    ("gilos", "Gilos / olcha", 63, 1.1, 0.2, 16, 150),
+    ("xurmo", "Xurmo", 70, 0.6, 0.2, 18.6, 200),
+    ("mandarin", "Mandarin", 53, 0.8, 0.3, 13, 80),
+    ("nok", "Nok", 57, 0.4, 0.1, 15, 180),
+    ("qulupnay", "Qulupnay", 32, 0.7, 0.3, 7.7, 150),
+    ("sabzi", "Sabzi", 41, 0.9, 0.2, 9.6, 100),
+    ("mayiz", "Mayiz", 300, 3, 0.5, 79, 30),
+    ("turshak", "Turshak (quritilgan o'rik)", 240, 3.4, 0.5, 63, 40),
+    ("finik", "Finik (xurmo quruq)", 280, 2.5, 0.4, 75, 30),
+    ("yeryongoq", "Yeryong'oq", 570, 26, 49, 16, 30),
+    # --- Shirinliklar va pishiriqlar ---
+    ("muzqaymoq", "Muzqaymoq (plombir)", 230, 3.5, 15, 21, 80),
+    ("paxlava", "Paxlava", 430, 6, 23, 50, 60),
+    ("napoleon", "Napoleon tort", 400, 5, 24, 42, 120),
+    ("medovik", "Medovik", 400, 5, 20, 50, 120),
+    ("konfet", "Shokoladli konfet", 520, 5, 28, 62, 15),
+    ("vafli", "Vafli", 520, 4, 28, 63, 30),
+    ("kruassan", "Kruassan", 400, 8, 21, 45, 70),
+    ("bulochka", "Shirin bulochka", 330, 8, 9, 55, 80),
 ]
 
 REFS: Dict[str, Ref] = {r[0]: Ref(*r) for r in _ROWS}
@@ -141,8 +226,8 @@ def prompt_table() -> str:
     """AI promptiga qo'shiladigan ixcham jadval: `kalit: nom — kkal/oqsil/yog'/uglevod per 100 g (porsiya)`."""
     lines = []
     for r in REFS.values():
-        portion = f", odatiy {r.typical_g} g" if r.typical_g else ""
-        lines.append(f"{r.key}: {r.name} — {r.kcal:g}/{r.protein:g}/{r.fat:g}/{r.carbs:g}{portion}")
+        portion = f" ~{r.typical_g}g" if r.typical_g else ""
+        lines.append(f"{r.key}: {r.name} {r.kcal:g}/{r.protein:g}/{r.fat:g}/{r.carbs:g}{portion}")
     return "\n".join(lines)
 
 

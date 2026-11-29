@@ -741,6 +741,8 @@ function ConfirmGrams({ state, onConfirm, onCancel, onReanalyze, onLabel }: {
         fat_100g: r.item.fat_100g, carbs_100g: r.item.carbs_100g, source: state.barcode ? "barcode" : "ai",
         ai_provider: state.result.provider,
         photo: state.result.photo ?? null,
+        // Tasdiqlangan gramm AI taxmini bilan birga — keyingi safar porsiya shu odatga moslashadi
+        ...(state.barcode ? {} : { ref: r.item.ref ?? null, ai_grams: r.item.ai_grams ?? null }),
       })));
     } catch {
       setBusy(false);
@@ -765,6 +767,7 @@ function ConfirmGrams({ state, onConfirm, onCancel, onReanalyze, onLabel }: {
           <div className="confirm-head">
             <b>{r.item.name}</b>
             {r.item.confidence < LOW_CONFIDENCE && <span className="confirm-unsure">Aniq emas</span>}
+            {r.item.calibrated && <span className="confirm-calibrated" title="Oldingi tuzatishlaringiz bo'yicha">Odatingizga moslandi</span>}
             <button className="confirm-remove" aria-label="Olib tashlash" onClick={() => { haptic.tap(); update(i, { removed: true }); }}>
               <IconClose />
             </button>
