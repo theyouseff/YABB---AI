@@ -40,13 +40,26 @@ export function CameraView({ initialMode = "photo", label, onCapture, onBarcode,
   const [torchSupported, setTorchSupported] = useState(false);
   const [scanner, setScanner] = useState<"idle" | "loading" | "ready" | "failed">("idle");
   const [manual, setManual] = useState(false);
+  const [hidden, setHidden] = useState(() => document.visibilityState === "hidden");
   const found = useRef(false);
 
-  // Kamerani ochish (old/orqa almashganda qayta ochiladi)
+  // Maxfiylik: ilova orqa fonga o'tsa / ekran qulflansa — kamera darhol o'chadi, qaytganda qayta yoqiladi
+  useEffect(() => {
+    const onVis = () => setHidden(document.visibilityState === "hidden");
+    document.addEventListener("visibilitychange", onVis);
+    window.addEventListener("pagehide", onVis);
+    return () => {
+      document.removeEventListener("visibilitychange", onVis);
+      window.removeEventListener("pagehide", onVis);
+    };
+  }, []);
+
+  // Kamerani ochish (old/orqa almashganda yoki ilovaga qaytilganda qayta ochiladi)
   useEffect(() => {
     let cancelled = false;
     setReady(false);
     setTorch(false);
+    if (hidden) return;
     navigator.mediaDevices
       .getUserMedia({ audio: false, video: { facingMode: { ideal: facing }, width: { ideal: 1920 }, height: { ideal: 1440 } } })
       .then((stream) => {
@@ -66,8 +79,10 @@ export function CameraView({ initialMode = "photo", label, onCapture, onBarcode,
       cancelled = true;
       streamRef.current?.getTracks().forEach((t) => t.stop());
       streamRef.current = null;
+      const v = videoRef.current;
+      if (v) v.srcObject = null;  // kadr xotirada qolmasin
     };
-  }, [facing]);
+  }, [facing, hidden]);
 
   // Telegram'ning "Orqaga" tugmasi kamerani yopadi
   useEffect(() => {

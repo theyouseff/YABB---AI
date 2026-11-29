@@ -16,6 +16,7 @@ from ..deps import get_chain, get_current_user, get_session, get_settings_dep
 from ..images import BadImage, prepare_image
 from ..models import AILog, BarcodeProduct, User
 from ..services import used_today
+from ..security import rate_limit
 
 router = APIRouter(prefix="/barcode", tags=["shtrix kod"])
 log = logging.getLogger(__name__)
@@ -59,7 +60,7 @@ def _check(code: str) -> str:
 async def get_product(
     code: str,
     request: Request,
-    _: User = Depends(get_current_user),
+    _: User = Depends(rate_limit("lookup")),
     session: AsyncSession = Depends(get_session),
 ):
     """Mahsulot: avval o'z bazamiz, keyin Open Food Facts. Topilmasa — 404 (ilova yorliqni rasmga olishni so'raydi)."""
@@ -73,7 +74,7 @@ async def get_product(
 async def read_label(
     code: str,
     photo: UploadFile = File(...),
-    user: User = Depends(get_current_user),
+    user: User = Depends(rate_limit("ai")),
     session: AsyncSession = Depends(get_session),
     chain: FoodRecognizerChain = Depends(get_chain),
     settings: Settings = Depends(get_settings_dep),
@@ -114,7 +115,7 @@ async def identify(
     code: str,
     request: Request,
     photo: Optional[UploadFile] = File(default=None),
-    user: User = Depends(get_current_user),
+    user: User = Depends(rate_limit("ai")),
     session: AsyncSession = Depends(get_session),
     chain: FoodRecognizerChain = Depends(get_chain),
     settings: Settings = Depends(get_settings_dep),

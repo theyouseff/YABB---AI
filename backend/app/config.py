@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import os
 from functools import lru_cache
 from pathlib import Path
 from typing import List
@@ -167,6 +168,10 @@ class Settings(BaseSettings):
 
     @property
     def is_dev(self) -> bool:
+        # Render (yoki boshqa server) ichida hech qachon dev rejim bo'lmaydi — APP_ENV tasodifan o'chib qolsa
+        # ham "Telegram'siz kirish" (DEV_USER_ID) va API hujjatlari ochilib qolmasin
+        if os.environ.get("RENDER") or os.environ.get("KALORIYA_SERVER"):
+            return False
         return self.app_env.lower() == "dev"
 
     @property

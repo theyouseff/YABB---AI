@@ -13,6 +13,7 @@ from ..ai import FoodRecognizerChain
 from ..deps import get_chain, get_current_user, get_fast_chain, get_images, get_session, schedule_plan_prep
 from ..mealplan import PlanOut
 from ..models import User
+from ..security import rate_limit
 from ..schemas import MealOut
 from ..services import (
     AIUnavailable, NotOnboarded, NoVariantsLeft, eat_plan_meal, get_today_plan, stream_today_plan,
@@ -70,7 +71,7 @@ async def today_plan(
 @router.post("/today/regenerate", response_model=PlanOut)
 async def regenerate_plan(
     request: Request,
-    user: User = Depends(get_current_user),
+    user: User = Depends(rate_limit("plan")),
     session: AsyncSession = Depends(get_session),
     chain: FoodRecognizerChain = Depends(get_fast_chain),
     images=Depends(get_images),
@@ -85,7 +86,7 @@ async def regenerate_plan(
 async def plan_from_products(
     request: Request,
     body: ProductsIn,
-    user: User = Depends(get_current_user),
+    user: User = Depends(rate_limit("plan")),
     session: AsyncSession = Depends(get_session),
     chain: FoodRecognizerChain = Depends(get_fast_chain),
     images=Depends(get_images),
@@ -102,7 +103,7 @@ async def plan_from_products(
 async def plan_stream(
     request: Request,
     body: StreamIn,
-    user: User = Depends(get_current_user),
+    user: User = Depends(rate_limit("plan")),
     chain: FoodRecognizerChain = Depends(get_fast_chain),
     images=Depends(get_images),
 ):

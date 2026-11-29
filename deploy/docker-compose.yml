@@ -22,6 +22,7 @@ services:
     env_file: .env
     environment:
       APP_ENV: prod
+      KALORIYA_SERVER: "1"
       BOT_MODE: webhook
       WEBHOOK_BASE_URL: https://${DOMAIN}
       DATABASE_URL: postgresql://kaloriya:${POSTGRES_PASSWORD}@db:5432/kaloriya

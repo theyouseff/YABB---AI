@@ -153,11 +153,16 @@ def create_app(settings: Optional[Settings] = None, chain: Optional[FoodRecogniz
         redoc_url=None,
         openapi_url="/api/openapi.json" if settings.is_dev else None,
     )
+    from .security import RateLimiter, SecurityMiddleware
+
+    app.state.limiter = RateLimiter()
+    app.add_middleware(SecurityMiddleware, max_body_bytes=(settings.max_upload_mb + 1) * 1024 * 1024)
     app.add_middleware(
         CORSMiddleware,
         allow_origins=settings.cors_origin_list,
-        allow_methods=["*"],
-        allow_headers=["*"],
+        allow_methods=["GET", "POST", "PUT", "PATCH", "DELETE"],
+        allow_headers=["Authorization", "Content-Type"],
+        max_age=600,
     )
     app.include_router(api_router)
 

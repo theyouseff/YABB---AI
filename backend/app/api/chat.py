@@ -10,6 +10,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from ..ai import FoodRecognizerChain
 from ..deps import get_chain, get_current_user, get_session
 from ..models import User
+from ..security import rate_limit
 from ..services import AIUnavailable, ChatLimitReached, ask_trainer, chat_history, clear_chat
 
 router = APIRouter(prefix="/chat", tags=["AI trener"])
@@ -45,7 +46,7 @@ async def get_history(
 @router.post("", response_model=ChatReplyOut)
 async def send(
     body: ChatIn,
-    user: User = Depends(get_current_user),
+    user: User = Depends(rate_limit("chat")),
     session: AsyncSession = Depends(get_session),
     chain: FoodRecognizerChain = Depends(get_chain),
 ):

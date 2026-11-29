@@ -88,3 +88,16 @@ Yangilash:
 cd backend && .venv/bin/python -m scripts.build_barcode_seed
 ```
 Ma'lumot: © Open Food Facts mualliflari, [ODbL](https://opendatacommons.org/licenses/odbl/1-0/) litsenziyasi.
+
+## Xavfsizlik
+- **Kirish:** har so'rovda Telegram `initData` imzosi (HMAC-SHA256, 24 soat muddat) tekshiriladi. Dev rejimidagi
+  Telegram'siz kirish serverda (`RENDER` yoki `KALORIYA_SERVER` o'zgaruvchisi bo'lsa) hech qachon yoqilmaydi.
+- **Kamera va rasm yuklash:** faqat haqiqiy rasm formatlari qabul qilinadi (fayl imzosi bo'yicha). Rasm bombasidan
+  himoya bor (40 MP / 12 000 px chegara). Barcha metama'lumotlar (EXIF: GPS joylashuv, telefon modeli) o'chiriladi.
+  Fayl hajmi chegaralangan va katta so'rov tanasi o'qilmasdan rad etiladi. Ilova orqa fonga o'tsa, kamera o'chadi.
+- **AI:** rasmdagi, izohdagi va veb-sahifadagi yozuv buyruq emas, ma'lumot sifatida ko'riladi (prompt injection'dan
+  himoya). Natija JSON sxema va qiymat chegaralari bilan tekshiriladi.
+- **Tezlik cheklovi:** AI so'rovlari foydalanuvchi bo'yicha daqiqasiga cheklangan (`app/security.py`), kunlik
+  limitlar bunga qo'shimcha.
+- **Sarlavhalar:** Mini App'da CSP (faqat o'z skriptlari, Telegram SDK va API), `Permissions-Policy` (kamera faqat
+  ilovaning o'ziga), `nosniff` va HSTS. API'da `X-Frame-Options: DENY`. Ovqat rasmlari ommaviy keshlarda saqlanmaydi.

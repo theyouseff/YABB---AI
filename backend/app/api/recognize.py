@@ -10,6 +10,7 @@ from ..ai import FoodRecognizerChain
 from ..config import Settings
 from ..deps import get_chain, get_current_user, get_fast_chain, get_session, get_settings_dep, get_store
 from ..models import User
+from ..security import rate_limit
 from ..schemas import MealOut, NutritionOut, RecognizedItem, RecognizeOut
 from ..services import (
     AIUnavailable, BadImage, LimitReached, RecognitionResult, TooLarge, recognize_and_save, recognize_text_and_save,
@@ -24,7 +25,7 @@ async def recognize(
     hint: Optional[str] = Form(default=None, max_length=300,
                                description="Ixtiyoriy izoh: 'bu chuchvara', '15 ta', 'yog\'siz' — AI shunga tayanadi"),
     auto_save: bool = Query(default=True, description="Topilgan ovqatlarni bugungi ro'yxatga o'zi saqlash"),
-    user: User = Depends(get_current_user),
+    user: User = Depends(rate_limit("ai")),
     session: AsyncSession = Depends(get_session),
     chain: FoodRecognizerChain = Depends(get_chain),
     settings: Settings = Depends(get_settings_dep),
@@ -53,7 +54,7 @@ class TextIn(BaseModel):
 @router.post("/recognize/text", response_model=RecognizeOut)
 async def recognize_text(
     body: TextIn,
-    user: User = Depends(get_current_user),
+    user: User = Depends(rate_limit("ai")),
     session: AsyncSession = Depends(get_session),
     chain: FoodRecognizerChain = Depends(get_fast_chain),
     settings: Settings = Depends(get_settings_dep),
