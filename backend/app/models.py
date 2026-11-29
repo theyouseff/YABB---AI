@@ -39,6 +39,9 @@ class User(Base):
     # --- Kun yakuni hisoboti (botga kechqurun) ---
     summary_enabled: Mapped[bool] = mapped_column(Boolean, default=True, server_default="1")
     last_summary_on: Mapped[Optional[date]] = mapped_column(Date, nullable=True)
+    # --- Suv eslatmasi (app/reminders.py) ---
+    water_reminder: Mapped[bool] = mapped_column(Boolean, default=False, server_default="0")
+    water_reminded_at: Mapped[Optional[datetime]] = mapped_column(UTCDateTime, nullable=True)
 
     # --- Moslashuvchan TDEE (app/adaptive.py): haqiqiy sarf ovqat va vazn tarixidan ---
     adaptive_enabled: Mapped[bool] = mapped_column(Boolean, default=True, server_default="1")

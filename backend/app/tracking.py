@@ -29,9 +29,9 @@ def water_goal_ml(weight_kg: Optional[float]) -> int:
     return max(WATER_MIN_ML, min(WATER_MAX_ML, ml))
 
 
-async def _water_sum(session: AsyncSession, user: User) -> int:
+async def _water_sum(session: AsyncSession, user: User, day: Optional[date] = None) -> int:
     tz = user_tz(user.timezone)
-    start, end = day_bounds_utc(local_today(tz), tz)
+    start, end = day_bounds_utc(day or local_today(tz), tz)
     q = select(func.coalesce(func.sum(WaterLog.ml), 0)).where(
         WaterLog.user_id == user.id, WaterLog.created_at >= start, WaterLog.created_at < end
     )

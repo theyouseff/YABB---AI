@@ -58,7 +58,7 @@ async def update_me(
     session: AsyncSession = Depends(get_session),
 ):
     for field, value in body.model_dump(exclude_unset=True).items():
-        if field == "summary_enabled" and value is None:
+        if field in ("summary_enabled", "water_reminder") and value is None:
             continue  # ustun NULL bo'la olmaydi
         setattr(user, field, value)
     await session.commit()

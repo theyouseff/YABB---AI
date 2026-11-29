@@ -170,6 +170,25 @@ export const IconApple = () => (
     <path d="M12 8c0-2 .8-3.6 2.5-4.5" />
   </Svg>
 );
+export const IconGlass = () => (
+  <Svg>
+    <path d="M5.5 4h13l-1.6 15a2 2 0 0 1-2 1.8H9.1a2 2 0 0 1-2-1.8z" />
+    <path d="M6.4 9.5h11.2" />
+  </Svg>
+);
+export const IconBottle = () => (
+  <Svg>
+    <path d="M9.5 2.8h5M10 2.8v3.1L8 8.4A3 3 0 0 0 7.3 10.3V19a2 2 0 0 0 2 2h5.4a2 2 0 0 0 2-2v-8.7a3 3 0 0 0-.7-1.9l-2-2.5V2.8" />
+    <path d="M7.3 12.5h9.4" />
+  </Svg>
+);
+export const IconSliders = () => (
+  <Svg>
+    <path d="M4 8h3.2M12.8 8H20M4 16h9.2M18.8 16H20" />
+    <circle cx="10" cy="8" r="2.6" />
+    <circle cx="16" cy="16" r="2.6" />
+  </Svg>
+);
 export const IconBarcode = () => (
   <Svg>
     <path d="M4 7V5.5A1.5 1.5 0 0 1 5.5 4H7M17 4h1.5A1.5 1.5 0 0 1 20 5.5V7M20 17v1.5a1.5 1.5 0 0 1-1.5 1.5H17M7 20H5.5A1.5 1.5 0 0 1 4 18.5V17" />

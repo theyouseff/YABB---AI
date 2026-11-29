@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import { api, ApiError } from "./api";
-import { IconBarcode, IconBell, IconCamera, IconClose, IconDrop, IconScale, IconUndo, MacroDots, MealRow, Sheet, Switch } from "./components";
+import { IconBarcode, IconBell, IconBottle, IconCamera, IconClose, IconGlass, IconSliders, IconDrop, IconScale, IconUndo, MacroDots, MealRow, Sheet, Switch } from "./components";
 import { n0 } from "./format";
 import { confirmDialog, haptic } from "./telegram";
 import type { Adaptive, Me, Meal, MealCreate, RecognizeResult, RecognizedItem, Water, Weight } from "./types";
@@ -280,19 +280,29 @@ export function NotificationsSheet({ me, onClose, onSaved, onError }: {
 const litres = (ml: number) => `${(ml / 1000).toLocaleString("ru-RU", { maximumFractionDigits: 2 })}`;
 export const waterLabel = (w: Water) => `${litres(w.ml)} / ${litres(w.goal_ml)} L`;
 
-export function WaterSheet({ water, fallbackGoal, onClose, onChange, onError }: {
+const CUSTOM_ML = [100, 150, 330, 750];
+
+export function WaterSheet({ me, water, fallbackGoal, onClose, onChange, onMe, onError }: {
+  me: Me;
   water: Water | null;
   fallbackGoal: number;
   onClose: () => void;
   onChange: (w: Water) => void;
+  onMe: (m: Me) => void;
   onError: (msg: string) => void;
 }) {
   const [busy, setBusy] = useState(false);
+  const [custom, setCustom] = useState<string | null>(null);  // "Boshqa" miqdor (ml)
+  const [reminder, setReminder] = useState(me.water_reminder);
   const ml = water?.ml ?? 0;
   const goal = water?.goal_ml || fallbackGoal;
-  const pct = Math.min(100, (ml / Math.max(1, goal)) * 100);
-  const glasses = Math.round(goal / 250);
-  const filled = Math.floor(ml / 250);
+  const pct = Math.min(1, ml / Math.max(1, goal));
+  const glassesGoal = Math.max(1, Math.round(goal / 250));
+  const glasses = Math.floor(ml / 250);
+  const pills = Math.min(16, glassesGoal);
+  const pillsOn = Math.min(pills, Math.round((glasses / glassesGoal) * pills));
+  const customMl = Math.round(Number((custom ?? "").replace(",", ".")) || 0);
+  const customOk = customMl >= 10 && customMl <= 1000;
 
   async function add(delta: number) {
     haptic.tap();
@@ -300,6 +310,7 @@ export function WaterSheet({ water, fallbackGoal, onClose, onChange, onError }: 
     try {
       onChange(await api.addWater(delta));
       if (delta > 0) haptic.success();
+      setCustom(null);
     } catch (e) {
       haptic.error();
       onError(errText(e, "Saqlab bo'lmadi"));
@@ -308,26 +319,134 @@ export function WaterSheet({ water, fallbackGoal, onClose, onChange, onError }: 
     }
   }
 
+  async function toggleReminder(v: boolean) {
+    haptic.tap();
+    setReminder(v);
+    try {
+      onMe(await api.updateMe({ water_reminder: v }));
+    } catch (e) {
+      setReminder(!v);
+      onError(errText(e, "Saqlab bo'lmadi"));
+    }
+  }
+
   return (
-    <Sheet onClose={onClose}>
-      <h2>Suv</h2>
-      <p className="hint sheet-sub">Kunlik me'yor: {litres(goal)} L</p>
-      <div className="water-hero">
-        <span className="water-icon"><IconDrop /></span>
-        <b>{litres(ml)}</b><span> / {litres(goal)} L</span>
+    <Sheet onClose={onClose} className="water-sheet">
+      <div className="water-head">
+        <span className="water-tile"><IconDrop /></span>
+        <div className="water-title">
+          <h2>Suv</h2>
+          <p className="hint">Me'yor: {litres(goal)} L</p>
+        </div>
+        <div className="water-bell">
+          <IconBell />
+          <span>Eslatma</span>
+          <Switch on={reminder} onChange={toggleReminder} label="Suv ichish eslatmasi" />
+        </div>
       </div>
-      <div className="bar bar-lg"><i style={{ width: `${pct}%` }} /></div>
-      <div className="water-glasses" aria-hidden>
-        {Array.from({ length: Math.min(16, glasses) }, (_, i) => <i key={i} className={i < filled ? "on" : ""} />)}
+
+      <WaterRing pct={pct} ml={ml} goal={goal} />
+
+      <div className="water-quick">
+        <button className="water-btn primary" disabled={busy} onClick={() => add(250)}><IconGlass /><span>+250 ml</span></button>
+        <button className="water-btn" disabled={busy} onClick={() => add(500)}><IconBottle /><span>+500 ml</span></button>
+        <button className="water-btn" disabled={busy} onClick={() => add(1000)}><IconBottle /><span>+1 L</span></button>
+        <button className={`water-btn ${custom !== null ? "on" : ""}`} disabled={busy}
+          onClick={() => { haptic.tap(); setCustom(custom === null ? "" : null); }}>
+          <IconSliders /><span>Boshqa</span>
+        </button>
       </div>
-      <div className="water-actions">
-        <button className="btn" disabled={busy} onClick={() => add(250)}>+250 ml</button>
-        <button className="btn" disabled={busy} onClick={() => add(500)}>+500 ml</button>
+
+      {custom !== null && (
+        <div className="water-custom">
+          <div className="water-custom-row">
+            <label className="grams-field">
+              <input inputMode="numeric" autoFocus value={custom} maxLength={4} placeholder="200"
+                onChange={(e) => setCustom(e.target.value.replace(/\D/g, ""))}
+                onKeyDown={(e) => { if (e.key === "Enter" && customOk) add(customMl); }} />
+              <span>ml</span>
+            </label>
+            <button className="btn" disabled={busy || !customOk} onClick={() => add(customMl)}>Qo'shish</button>
+          </div>
+          <div className="confirm-portions">
+            {CUSTOM_ML.map((v) => (
+              <button key={v} className="chip" onClick={() => { haptic.tap(); setCustom(String(v)); }}>{v} ml</button>
+            ))}
+          </div>
+        </div>
+      )}
+
+      <div className="water-today">
+        <div>
+          <small>Bugun ichilgan</small>
+          <b>{litres(ml)} L</b>
+        </div>
+        <div className="water-pills" aria-hidden>
+          {Array.from({ length: pills }, (_, i) => <i key={i} className={i < pillsOn ? "on" : ""} />)}
+        </div>
+        <span className="water-count">{glasses} / {glassesGoal} stakan</span>
       </div>
-      <button className="btn secondary" disabled={busy || ml <= 0} onClick={() => add(-250)}>
+
+      <button className="btn secondary water-undo" disabled={busy || ml <= 0} onClick={() => add(-Math.min(250, ml))}>
         <IconUndo /> −250 ml
       </button>
     </Sheet>
+  );
+}
+
+/** Halqa: to'q sariq progress yoyi + ichida to'lqinli suv sathi */
+function WaterRing({ pct, ml, goal }: { pct: number; ml: number; goal: number }) {
+  const C = 120, R = 104, INNER = 88;
+  const len = 2 * Math.PI * R;
+  const angle = -Math.PI / 2 + pct * 2 * Math.PI;
+  const dot = { x: C + R * Math.cos(angle), y: C + R * Math.sin(angle) };
+  // Suv sathi: ichki doira pastidan pct bo'yicha (bo'sh bo'lsa ham ozgina to'lqin ko'rinadi)
+  const level = C + INNER - Math.max(0.06, pct) * INNER * 2;
+  const wave = (amp: number) =>
+    `M0 ${level} q 30 ${-amp} 60 0 t 60 0 t 60 0 t 60 0 t 60 0 t 60 0 t 60 0 t 60 0 V 260 H 0 Z`;
+  return (
+    <div className="water-ring">
+      <svg viewBox="0 0 240 240" aria-hidden>
+        <defs>
+          <linearGradient id="wr-arc" x1="0" y1="0" x2="1" y2="1">
+            <stop offset="0" stopColor="#ffa046" />
+            <stop offset="1" stopColor="#ff6a00" />
+          </linearGradient>
+          <linearGradient id="wr-water" x1="0" y1="0" x2="0" y2="1">
+            <stop offset="0" stopColor="#ff9a3c" />
+            <stop offset="1" stopColor="#c24a00" />
+          </linearGradient>
+          <clipPath id="wr-clip"><circle cx={C} cy={C} r={INNER} /></clipPath>
+          <filter id="wr-glow" x="-30%" y="-30%" width="160%" height="160%">
+            <feGaussianBlur stdDeviation="5" result="b" />
+            <feMerge><feMergeNode in="b" /><feMergeNode in="SourceGraphic" /></feMerge>
+          </filter>
+        </defs>
+        <circle cx={C} cy={C} r={INNER} className="wr-inner" />
+        <g clipPath="url(#wr-clip)">
+          <path d={wave(9)} className="wr-wave back" />
+          <path d={wave(12)} className="wr-wave" fill="url(#wr-water)" />
+          {pct > 0.08 && [[95, 0], [128, 1.2], [150, 0.6], [112, 2]].map(([x, delay], i) => (
+            <circle key={i} cx={x} cy={C + INNER - 10} r={i % 2 ? 2.5 : 4} className="wr-bubble"
+              style={{ animationDelay: `${delay}s`, ["--rise" as string]: `${Math.max(10, C + INNER - level - 14)}px` }} />
+          ))}
+        </g>
+        <circle cx={C} cy={C} r={R} className="wr-track" />
+        {pct > 0 && (
+          <>
+            <circle cx={C} cy={C} r={R} className="wr-arc" stroke="url(#wr-arc)" filter="url(#wr-glow)"
+              strokeDasharray={`${len * pct} ${len}`} transform={`rotate(-90 ${C} ${C})`} />
+            <circle cx={dot.x} cy={dot.y} r="9" className="wr-dot-halo" />
+            <circle cx={dot.x} cy={dot.y} r="5" className="wr-dot" />
+          </>
+        )}
+      </svg>
+      <div className="water-ring-text">
+        <b>{litres(ml)} L</b>
+        <span>/ {litres(goal)} L</span>
+        <em>{Math.round(pct * 100)}%</em>
+      </div>
+    </div>
   );
 }
 

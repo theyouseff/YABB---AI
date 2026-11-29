@@ -35,6 +35,7 @@ class MeOut(BaseModel):
     # Sozlamalar / kuzatuv
     summary_enabled: bool = True  # kun yakuni hisoboti botda (21:30)
     adaptive_enabled: bool = True  # moslashuvchan TDEE
+    water_reminder: bool = False  # suv ichish eslatmasi botda
     water_goal_ml: int = 2000
 
 
@@ -115,6 +116,7 @@ class MeUpdate(BaseModel):
     timezone: Optional[str] = None
     language: Optional[Literal["uz", "ru", "en"]] = None
     summary_enabled: Optional[bool] = None
+    water_reminder: Optional[bool] = None
 
     @field_validator("timezone")
     @classmethod

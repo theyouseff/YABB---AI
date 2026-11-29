@@ -360,7 +360,8 @@ export default function App() {
         <NotificationsSheet me={me} onClose={closeTool} onSaved={setMe} onError={showError} />
       )}
       {me && tool === "water" && (
-        <WaterSheet water={water} fallbackGoal={me.water_goal_ml || 2000} onClose={closeTool} onChange={setWater} onError={showError} />
+        <WaterSheet me={me} water={water} fallbackGoal={me.water_goal_ml || 2000} onClose={closeTool} onChange={setWater}
+          onMe={setMe} onError={showError} />
       )}
       {me && tool === "weight" && (
         <WeightSheet

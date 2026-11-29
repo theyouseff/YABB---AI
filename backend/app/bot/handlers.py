@@ -343,6 +343,30 @@ async def cb_summary_toggle(callback: CallbackQuery, sessionmaker: async_session
         await callback.message.answer(texts.SUMMARY_OFF)
 
 
+async def cb_water(callback: CallbackQuery, sessionmaker: async_sessionmaker, settings: Settings):
+    """Suv eslatmasi tugmalari: +250 ml ichdim / eslatmani o'chirish."""
+    from ..tracking import add_water
+
+    async with sessionmaker() as session:
+        user = await _user(session, callback.from_user, settings)
+        if callback.data == "water_off":
+            user.water_reminder = False
+            await session.commit()
+            await callback.answer("Suv eslatmasi o'chirildi. Ilovadagi «Suv» oynasidan qayta yoqish mumkin.",
+                                  show_alert=True)
+            try:
+                await callback.message.edit_reply_markup(reply_markup=None)
+            except Exception:
+                pass
+            return
+        w = await add_water(session, user, 250)
+    await callback.answer(f"💧 +250 ml. Bugun: {w.ml / 1000:g} / {w.goal_ml / 1000:g} L")
+    try:
+        await callback.message.edit_reply_markup(reply_markup=None)
+    except Exception:
+        pass
+
+
 def build_router() -> Router:
     """Har bir Dispatcher uchun yangi router (aiogram router'ni faqat bitta joyga ulash mumkin)."""
     router = Router(name="kaloriya")
@@ -361,6 +385,7 @@ def build_router() -> Router:
     router.callback_query.register(cb_plan_regen, F.data == "plan_regen")
     router.callback_query.register(cb_plan_eat, F.data.startswith("plan_eat:"))
     router.callback_query.register(cb_summary_toggle, F.data.in_({"sum_on", "sum_off"}))
+    router.callback_query.register(cb_water, F.data.in_({"water_250", "water_off"}))
     router.message.register(on_trainer_text, F.text & ~F.text.startswith("/"))
     router.message.register(fallback)
     return router

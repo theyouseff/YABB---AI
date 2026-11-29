@@ -25,9 +25,11 @@ export interface Me {
   adaptive_enabled: boolean;
   /** Kunlik suv me'yori, ml */
   water_goal_ml: number;
+  /** Suv ichish eslatmasi botda (09:00–21:00, me'yordan orqada qolsa) */
+  water_reminder: boolean;
 }
 
-export type MeUpdate = Partial<Pick<Me, "daily_kcal_goal" | "protein_goal" | "fat_goal" | "carbs_goal" | "summary_enabled">>;
+export type MeUpdate = Partial<Pick<Me, "daily_kcal_goal" | "protein_goal" | "fat_goal" | "carbs_goal" | "summary_enabled" | "water_reminder">>;
 
 export type Sex = "male" | "female";
 export type Goal = "lose" | "maintain" | "gain";

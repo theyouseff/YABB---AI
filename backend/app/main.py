@@ -121,11 +121,17 @@ def create_app(settings: Optional[Settings] = None, chain: Optional[FoodRecogniz
             app.state.summary = SummaryScheduler(app.state.sessionmaker, app.state.bot, settings.summary_at,
                                                  settings.webapp_url)
             app.state.summary.start()
+            from .reminders import WaterReminderScheduler
+
+            app.state.water_reminders = WaterReminderScheduler(app.state.sessionmaker, app.state.bot, settings.webapp_url)
+            app.state.water_reminders.start()
         try:
             yield
         finally:
             if getattr(app.state, "summary", None) is not None:
                 await app.state.summary.stop()
+            if getattr(app.state, "water_reminders", None) is not None:
+                await app.state.water_reminders.stop()
             await _stop_bot(app)
             await app.state.scheduler.stop()
             await app.state.images.stop()
