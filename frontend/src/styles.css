@@ -294,10 +294,10 @@ svg { display: block; flex-shrink: 0; }
 .water-ring svg { width: 100%; height: 100%; overflow: visible; }
 .wr-inner { fill: rgba(255, 255, 255, .025); }
 .wr-track { fill: none; stroke: rgba(255, 255, 255, .07); stroke-width: 14; }
-.wr-arc { fill: none; stroke-width: 14; stroke-linecap: round; transition: stroke-dasharray .6s var(--ease); }
+.wr-arc { fill: none; stroke-width: 14; stroke-linecap: round; }
 .wr-dot { fill: #fff3e6; }
 .wr-dot-halo { fill: rgba(255, 140, 50, .55); filter: blur(1px); }
-.wr-wave { animation: wr-wave 3.2s linear infinite; transition: d .6s var(--ease); }
+.wr-wave { animation: wr-wave 3.2s linear infinite; }
 .wr-wave.back { fill: rgba(255, 122, 26, .28); animation-duration: 4.6s; animation-direction: reverse; }
 @keyframes wr-wave { from { transform: translateX(0); } to { transform: translateX(-120px); } }
 .wr-bubble { fill: none; stroke: rgba(255, 230, 200, .55); stroke-width: 1.2; animation: wr-bubble 3.4s ease-in infinite; opacity: 0; }
@@ -307,7 +307,7 @@ svg { display: block; flex-shrink: 0; }
   pointer-events: none; font-variant-numeric: tabular-nums; text-shadow: 0 2px 12px rgba(0, 0, 0, .5);
 }
 .water-ring-text b { font-size: clamp(38px, 12vw, 50px); line-height: 1; font-weight: 800; letter-spacing: -.03em; }
-.water-ring-text span { margin-top: 6px; font-size: 18px; font-weight: 600; color: var(--hint); }
+.water-ring-text span { margin-top: 6px; font-size: 18px; font-weight: 700; color: rgba(255, 255, 255, .78); text-shadow: 0 1px 8px rgba(0, 0, 0, .75); }
 .water-ring-text em {
   margin-top: 8px; padding: 4px 14px; border-radius: 999px; font-style: normal; font-size: 16px; font-weight: 800; color: #ffab5e;
   background: rgba(30, 16, 6, .78); border: 1px solid rgba(255, 122, 26, .35); text-shadow: none;
@@ -341,7 +341,26 @@ svg { display: block; flex-shrink: 0; }
 .water-pills i.on { background: linear-gradient(180deg, #ffa046, #ff7a1a); border-color: transparent; box-shadow: 0 0 6px rgba(255, 122, 26, .4); }
 .water-count { font-size: 12.5px; color: var(--hint); white-space: nowrap; font-variant-numeric: tabular-nums; }
 .water-undo { margin-top: 0; }
-@media (prefers-reduced-motion: reduce) { .wr-wave, .wr-bubble { animation: none; } }
+/* Suv qo'shilganda: halqadan yorug' to'lqin tarqaladi va "+250 ml" yuqoriga suzib chiqadi */
+.water-burst { position: absolute; inset: 0; pointer-events: none; z-index: 2; }
+.water-ripple {
+  position: absolute; inset: 4%; border-radius: 50%; border: 3px solid rgba(255, 150, 60, .8);
+  box-shadow: 0 0 24px rgba(255, 122, 26, .6); animation: water-ripple .9s cubic-bezier(.2, .7, .3, 1) forwards;
+}
+@keyframes water-ripple { from { transform: scale(.92); opacity: .9; } to { transform: scale(1.18); opacity: 0; } }
+.water-burst b {
+  position: absolute; left: 50%; top: 58%; transform: translate(-50%, 0); font-size: 22px; font-weight: 800; color: #fff;
+  text-shadow: 0 0 14px rgba(255, 122, 26, .9), 0 2px 6px rgba(0, 0, 0, .6); white-space: nowrap;
+  animation: water-float 1.2s cubic-bezier(.2, .7, .3, 1) forwards;
+}
+@keyframes water-float {
+  0% { transform: translate(-50%, 10px) scale(.8); opacity: 0; }
+  20% { transform: translate(-50%, 0) scale(1.08); opacity: 1; }
+  100% { transform: translate(-50%, -90px) scale(1); opacity: 0; }
+}
+.water-pills i.on { animation: water-pill .45s var(--ease) both; }
+@keyframes water-pill { from { transform: scaleY(.6); } to { transform: none; } }
+@media (prefers-reduced-motion: reduce) { .wr-wave, .wr-bubble, .water-ripple, .water-burst b, .water-pills i.on { animation: none; } }
 
 /* Vazn */
 .spark-card { padding: 12px 14px 10px; border-radius: 16px; background: var(--card-grad); border: 1px solid var(--border); margin-bottom: 4px; }

@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { api, ApiError } from "./api";
 import { IconBarcode, IconBell, IconBottle, IconCamera, IconClose, IconGlass, IconSliders, IconDrop, IconScale, IconUndo, MacroDots, MealRow, Sheet, Switch } from "./components";
 import { n0 } from "./format";
@@ -282,6 +282,31 @@ export const waterLabel = (w: Water) => `${litres(w.ml)} / ${litres(w.goal_ml)} 
 
 const CUSTOM_ML = [100, 150, 330, 750];
 
+const reducedMotion = () => typeof window !== "undefined" && window.matchMedia?.("(prefers-reduced-motion: reduce)").matches;
+
+/** Qiymat o'zgarganda unga silliq yetib boradi (ease-out, ~0.9 s) — raqam, halqa va suv sathi uchun */
+function useTween(target: number, ms = 900) {
+  const [value, setValue] = useState(target);
+  const current = useRef(target);
+  useEffect(() => {
+    if (reducedMotion()) { current.current = target; setValue(target); return; }
+    const from = current.current;
+    if (from === target) return;
+    const start = performance.now();
+    let raf = 0;
+    const step = (t: number) => {
+      const k = Math.min(1, (t - start) / ms);
+      const eased = 1 - Math.pow(1 - k, 3);
+      current.current = from + (target - from) * eased;
+      setValue(current.current);
+      if (k < 1) raf = requestAnimationFrame(step);
+    };
+    raf = requestAnimationFrame(step);
+    return () => cancelAnimationFrame(raf);
+  }, [target, ms]);
+  return value;
+}
+
 export function WaterSheet({ me, water, fallbackGoal, onClose, onChange, onMe, onError }: {
   me: Me;
   water: Water | null;
@@ -294,9 +319,11 @@ export function WaterSheet({ me, water, fallbackGoal, onClose, onChange, onMe, o
   const [busy, setBusy] = useState(false);
   const [custom, setCustom] = useState<string | null>(null);  // "Boshqa" miqdor (ml)
   const [reminder, setReminder] = useState(me.water_reminder);
+  const [burst, setBurst] = useState<{ id: number; text: string } | null>(null);  // "+250 ml" uchib chiqadi
   const ml = water?.ml ?? 0;
   const goal = water?.goal_ml || fallbackGoal;
-  const pct = Math.min(1, ml / Math.max(1, goal));
+  const shownMl = useTween(ml);
+  const pct = Math.min(1, shownMl / Math.max(1, goal));
   const glassesGoal = Math.max(1, Math.round(goal / 250));
   const glasses = Math.floor(ml / 250);
   const pills = Math.min(16, glassesGoal);
@@ -307,11 +334,16 @@ export function WaterSheet({ me, water, fallbackGoal, onClose, onChange, onMe, o
   async function add(delta: number) {
     haptic.tap();
     setBusy(true);
+    const before = water;
+    // Darhol ko'rsatamiz (server javobini kutmasdan) — animatsiya bosish bilan boshlanadi
+    if (before) onChange({ ...before, ml: Math.max(0, before.ml + delta) });
+    if (delta > 0) setBurst({ id: Date.now(), text: delta >= 1000 ? `+${delta / 1000} L` : `+${delta} ml` });
     try {
       onChange(await api.addWater(delta));
       if (delta > 0) haptic.success();
       setCustom(null);
     } catch (e) {
+      if (before) onChange(before);
       haptic.error();
       onError(errText(e, "Saqlab bo'lmadi"));
     } finally {
@@ -345,7 +377,7 @@ export function WaterSheet({ me, water, fallbackGoal, onClose, onChange, onMe, o
         </div>
       </div>
 
-      <WaterRing pct={pct} ml={ml} goal={goal} />
+      <WaterRing pct={pct} ml={Math.round(shownMl / 10) * 10} goal={goal} burst={burst} />
 
       <div className="water-quick">
         <button className="water-btn primary" disabled={busy} onClick={() => add(250)}><IconGlass /><span>+250 ml</span></button>
@@ -382,7 +414,9 @@ export function WaterSheet({ me, water, fallbackGoal, onClose, onChange, onMe, o
           <b>{litres(ml)} L</b>
         </div>
         <div className="water-pills" aria-hidden>
-          {Array.from({ length: pills }, (_, i) => <i key={i} className={i < pillsOn ? "on" : ""} />)}
+          {Array.from({ length: pills }, (_, i) => (
+            <i key={i} className={i < pillsOn ? "on" : ""} style={{ transitionDelay: `${i * 35}ms`, animationDelay: `${i * 35}ms` }} />
+          ))}
         </div>
         <span className="water-count">{glasses} / {glassesGoal} stakan</span>
       </div>
@@ -395,7 +429,9 @@ export function WaterSheet({ me, water, fallbackGoal, onClose, onChange, onMe, o
 }
 
 /** Halqa: to'q sariq progress yoyi + ichida to'lqinli suv sathi */
-function WaterRing({ pct, ml, goal }: { pct: number; ml: number; goal: number }) {
+function WaterRing({ pct, ml, goal, burst }: {
+  pct: number; ml: number; goal: number; burst?: { id: number; text: string } | null;
+}) {
   const C = 120, R = 104, INNER = 88;
   const len = 2 * Math.PI * R;
   const angle = -Math.PI / 2 + pct * 2 * Math.PI;
@@ -441,6 +477,12 @@ function WaterRing({ pct, ml, goal }: { pct: number; ml: number; goal: number })
           </>
         )}
       </svg>
+      {burst && (
+        <div key={burst.id} className="water-burst" aria-hidden>
+          <span className="water-ripple" />
+          <b>{burst.text}</b>
+        </div>
+      )}
       <div className="water-ring-text">
         <b>{litres(ml)} L</b>
         <span>/ {litres(goal)} L</span>
