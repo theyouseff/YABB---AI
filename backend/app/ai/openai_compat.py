@@ -31,7 +31,8 @@ class OpenAICompatProvider(FoodProvider):
                     {"type": "image_url", "image_url": {"url": data_url}},
                 ],
             },
-        ], temperature=0.2)
+        ], temperature=0.2,
+            timeout=httpx.Timeout(self.recognize_timeout, connect=10) if self.recognize_timeout else httpx.USE_CLIENT_DEFAULT)
 
     async def _call_vision(self, system: str, user: str, image: bytes, temperature: float) -> str:
         data_url = f"data:image/jpeg;base64,{base64.b64encode(image).decode()}"
@@ -93,6 +94,8 @@ class OpenRouterProvider(OpenAICompatProvider):
     # Ba'zi bepul modellar avval "o'ylaydi" — bunga ham joy kerak
     max_tokens = 4000
     text_max_tokens = 8000
+
+    recognize_timeout = 60.0  # Nemotron VL kabi bepul rasm-modellar 20–45 s o'ylaydi
 
     def _extra_headers(self) -> Dict[str, str]:
         return {"X-Title": "Kaloriya AI"}

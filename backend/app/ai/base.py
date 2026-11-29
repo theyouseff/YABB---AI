@@ -24,6 +24,9 @@ class FoodProvider(ABC):
     name: str = "base"
     # Ratsion kabi uzun matn javoblari uchun HTTP kutish vaqti (rasm tahlilidan uzoqroq)
     text_timeout: float = 90.0
+    # Rasm tahlili uchun alohida kutish vaqti (None — zanjirning umumiy vaqti). Sekin bepul zaxira modellarga
+    # ko'proq vaqt beriladi: ular ishlamasa natija umuman chiqmaydi.
+    recognize_timeout: Optional[float] = None
 
     def __init__(self, api_key: str, model: str, client: httpx.AsyncClient):
         self.api_key = api_key

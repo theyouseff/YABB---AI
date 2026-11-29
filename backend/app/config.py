@@ -32,6 +32,10 @@ def describe_database_url(raw: str) -> str:
     return f"sxema={scheme}, host={host}, uzunligi={len(url)}"
 
 
+# Rasmni yaxshi tushunadigan bepul OpenRouter modellari (2026-11 sinovi: Nemotron VL aniq, lekin 20–45 s)
+OPENROUTER_PINNED = ["nvidia/nemotron-3.5-super-vl:free", "google/gemma-4-31b-it:free"]
+
+
 class Settings(BaseSettings):
     model_config = SettingsConfigDict(
         env_file=ROOT_DIR / ".env",
@@ -50,7 +54,8 @@ class Settings(BaseSettings):
     barcode_search_models: str = "openai/gpt-oss-120b,openai/gpt-oss-20b"
 
     openrouter_api_key: str = ""
-    openrouter_model: str = "openrouter/free"
+    # Oxirgi zaxira: aniq belgilangan bepul rasm-modellar, eng oxirida tasodifiy bepul model
+    openrouter_model: str = "nvidia/nemotron-3.5-super-vl:free,google/gemma-4-31b-it:free,openrouter/free"
 
     ai_provider_order: str = "gemini,groq,openrouter"
     # Foydalanuvchi kutib turgan ratsion so'rovlari uchun eng tez modellar (birinchi navbatda sinaladi)
@@ -137,6 +142,13 @@ class Settings(BaseSettings):
             return secret
         seed = secret or f"webhook:{self.bot_token}"  # berilmagan bo'lsa bot tokenidan
         return hashlib.sha256(seed.encode()).hexdigest()[:48]
+
+    def models_for(self, provider: str) -> List[str]:
+        models = [m.strip() for m in getattr(self, f"{provider}_model").split(",") if m.strip()]
+        if provider == "openrouter" and models == ["openrouter/free"]:
+            # Eski sozlama (faqat tasodifiy model) — oldiga sinab ko'rilgan rasm-modellarni qo'yamiz
+            models = OPENROUTER_PINNED + models
+        return models
 
     @property
     def barcode_search_model_list(self) -> List[str]:

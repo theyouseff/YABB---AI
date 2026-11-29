@@ -28,7 +28,7 @@ def build_providers(settings: Settings, client: httpx.AsyncClient) -> List[FoodP
             log.warning("Noma'lum AI provayder: %s", name)
             continue
         keys = [k.strip() for k in getattr(settings, f"{name}_api_key").split(",") if k.strip()]
-        models = [m.strip() for m in getattr(settings, f"{name}_model").split(",") if m.strip()]
+        models = settings.models_for(name)
         if not keys:
             log.info("%s kaliti yo'q — zanjirdan chiqarildi", name)
             continue

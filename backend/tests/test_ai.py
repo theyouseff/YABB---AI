@@ -170,7 +170,7 @@ def test_factory_skips_missing_keys_and_respects_order():
         ai_provider_order="openrouter, groq, gemini",
     )
     names = [p.name for p in build_providers(s, client=None)]  # type: ignore[arg-type]
-    assert names == ["openrouter", "groq"]
+    assert names == ["openrouter"] * 3 + ["groq"]  # OpenRouter: 2 ta belgilangan model + tasodifiy bepul
 
 
 def test_factory_multiple_models_per_provider():
@@ -183,3 +183,27 @@ def test_factory_multiple_keys_strongest_model_first():
     s = Settings(_env_file=None, gemini_api_key="k1, k2", gemini_model="strong,lite", ai_provider_order="gemini")
     got = [(p.model, p.api_key) for p in build_providers(s, client=None)]  # type: ignore[arg-type]
     assert got == [("strong", "k1"), ("strong", "k2"), ("lite", "k1"), ("lite", "k2")]
+
+
+def test_openrouter_pinned_models():
+    from app.config import OPENROUTER_PINNED
+
+    legacy = Settings(_env_file=None, openrouter_api_key="o", openrouter_model="openrouter/free",
+                      ai_provider_order="openrouter")
+    assert [p.model for p in build_providers(legacy, client=None)] == OPENROUTER_PINNED + ["openrouter/free"]  # type: ignore[arg-type]
+    custom = Settings(_env_file=None, openrouter_api_key="o", openrouter_model="a/b:free", ai_provider_order="openrouter")
+    assert [p.model for p in build_providers(custom, client=None)] == ["a/b:free"]  # type: ignore[arg-type]
+
+
+@pytest.mark.asyncio
+async def test_slow_fallback_gets_longer_timeout():
+    class Slow(FakeProvider):
+        recognize_timeout = 0.5
+
+        async def _call(self, image, mime_type):
+            await asyncio.sleep(0.2)  # zanjir vaqtidan (0.1) uzoq, lekin o'z vaqtidan qisqa
+            return json.dumps(OSH)
+
+    fast_fail = FakeProvider("a", "slow")
+    out = await FoodRecognizerChain([fast_fail, Slow("b", "ok")], timeout_seconds=0.1).recognize(b"img")
+    assert out.result.provider == "b" and [a.ok for a in out.attempts] == [False, True]

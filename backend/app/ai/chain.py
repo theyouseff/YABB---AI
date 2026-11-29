@@ -95,7 +95,8 @@ class FoodRecognizerChain:
             started = time.perf_counter()
             try:
                 result = await asyncio.wait_for(
-                    provider.recognize(image, mime_type, hint), timeout=self.timeout_seconds
+                    provider.recognize(image, mime_type, hint),
+                    timeout=max(self.timeout_seconds, provider.recognize_timeout or 0),
                 )
             except (ProviderError, asyncio.TimeoutError) as e:
                 error = str(e) or f"{self.timeout_seconds}s timeout"

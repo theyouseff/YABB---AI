@@ -31,7 +31,7 @@ services:
       - key: GROQ_MODEL
         value: qwen/qwen3.8-27b
       - key: OPENROUTER_MODEL
-        value: openrouter/free
+        value: nvidia/nemotron-3.5-super-vl:free,google/gemma-4-31b-it:free,openrouter/free
       - key: AI_PROVIDER_ORDER
         value: gemini,groq,openrouter
       - key: DAILY_AI_LIMIT
