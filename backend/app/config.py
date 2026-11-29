@@ -101,6 +101,9 @@ class Settings(BaseSettings):
     background_jobs: bool = True
     # Ratsionlar necha daqiqada bir tekshiriladi (Neon bepul bazasi bo'sh vaqtda "uxlashi" uchun 60 yetarli)
     plan_check_minutes: int = 15
+    # Bepul Render uxlab qolmasligi uchun o'z ochiq manziliga ping (daqiqa; 0 — o'chiq). Faqat prod'da va
+    # ochiq manzil (RENDER_EXTERNAL_URL yoki WEBHOOK_BASE_URL) ma'lum bo'lsa ishlaydi
+    keepalive_minutes: int = 10
     # Kun yakuni hisoboti vaqti (foydalanuvchi vaqt zonasida, HH:MM)
     summary_time: str = "21:30"
 

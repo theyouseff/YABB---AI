@@ -104,6 +104,12 @@ def create_app(settings: Optional[Settings] = None, chain: Optional[FoodRecogniz
         if settings.background_jobs:
             app.state.images.start()
             app.state.scheduler.start()
+            app.state.keepalive = None
+            if settings.keepalive_minutes > 0 and settings.public_base_url and not settings.is_dev:
+                from .keepalive import KeepAlive
+
+                app.state.keepalive = KeepAlive(settings.public_base_url, settings.keepalive_minutes * 60, http)
+                app.state.keepalive.start()
             # Tayyor shtrix kod bazasi (Open Food Facts) — fonda, server javob berishini kutdirmaydi
             app.state.seed_task = asyncio.create_task(_load_barcode_seed(app.state.sessionmaker))
             log.info("Fon vazifalari ishga tushdi (rasm manbasi: %s)",
@@ -132,6 +138,8 @@ def create_app(settings: Optional[Settings] = None, chain: Optional[FoodRecogniz
                 await app.state.summary.stop()
             if getattr(app.state, "water_reminders", None) is not None:
                 await app.state.water_reminders.stop()
+            if getattr(app.state, "keepalive", None) is not None:
+                await app.state.keepalive.stop()
             await _stop_bot(app)
             await app.state.scheduler.stop()
             await app.state.images.stop()
@@ -155,7 +163,11 @@ def create_app(settings: Optional[Settings] = None, chain: Optional[FoodRecogniz
 
     @app.get("/api/health", tags=["tizim"])
     async def health():
-        return {"ok": True}
+        ka = getattr(app.state, "keepalive", None)
+        if ka is None:
+            return {"ok": True}
+        # Uyg'oq tutish ishlayotganini tashqaridan ko'rish uchun (faqat sonlar, maxfiy narsa yo'q)
+        return {"ok": True, "keepalive": {"every_min": int(ka.interval // 60), "pings_ok": ka.ok, "pings_failed": ka.failed}}
 
     @app.post(WEBHOOK_PATH, include_in_schema=False)
     async def telegram_webhook(
